@@ -1,0 +1,11 @@
+{
+ "canon_url": [
+  {"in": "https://mp.weixin.qq.com/s/AbCdEf", "out": "wechat:s/AbCdEf"},
+  {"in": "https://mp.weixin.qq.com/s?__biz=B1&mid=2&idx=1&sn=S", "out": "wechat:B1:2:1:S"},
+  {"in": "https://x.com/User/status/123", "out": "x:user/123"},
+  {"in": "https://Example.com/Path/?utm_source=a#x", "out": "example.com/path"}
+ ],
+ "similarity": {"same_min": 0.98, "different_max": 0.6},
+ "dedup": {"groups": 2, "pending_to_skipped": 2, "done_annotated": 1},
+ "triage": {"first_total": 2, "second_new": 1}
+}

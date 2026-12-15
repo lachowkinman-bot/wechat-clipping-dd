@@ -1,0 +1,59 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Close one DD batch: checkpoint -> review -> eval -> handoff -> workflow audit.
+
+Every step is run for real; a failing step is reported and makes the script exit 1.
+The checkpoint can be skipped while a batch is still in progress.
+
+Usage: python batch_close.py --root <vault> [--no-checkpoint] [--quiet]
+"""
+import argparse, os, subprocess, sys
+from pathlib import Path
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from common import dd_dir, resolve_root
+
+HERE = Path(__file__).resolve().parent
+PY = sys.executable
+ENV = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
+
+
+def run(name, cmd, quiet=False):
+    try:
+        r = subprocess.run([str(c) for c in cmd], capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", env=ENV, timeout=1800)
+        out = ((r.stdout or "") + (r.stderr or "")).strip()
+        status = "OK" if r.returncode == 0 else "FAIL(rc=%d)" % r.returncode
+        print("[%s] %s" % (status, name))
+        if out and not quiet:
+            print("\n".join(out.splitlines()[-12:]))
+        return r.returncode
+    except Exception as e:
+        print("[FAIL] %s: %s" % (name, e))
+        return 2
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--root", default=None)
+    ap.add_argument("--no-checkpoint", action="store_true")
+    ap.add_argument("--quiet", action="store_true")
+    args = ap.parse_args()
+    root = resolve_root(args.root)
+    rcs = {}
+    pipeline = dd_dir(root) / "_tools" / "dd_pipeline.py"
+    if not args.no_checkpoint:
+        if pipeline.exists():
+            rcs["checkpoint"] = run("checkpoint", [PY, pipeline, "checkpoint"], args.quiet)
+        else:
+            print("[SKIP] checkpoint: %s not found" % pipeline)
+    rcs["review"] = run("periodic review", [PY, HERE / "periodic_review.py", "--root", root, "--quiet"], args.quiet)
+    rcs["eval"] = run("dd eval", [PY, HERE / "dd_eval.py", "--root", root, "--quiet"], args.quiet)
+    rcs["handoff"] = run("handoff write", [PY, HERE / "handoff_gen.py", "--root", root, "--write"], args.quiet)
+    rcs["audit"] = run("workflow audit", [PY, HERE / "workflow_audit.py", "--root", root], args.quiet)
+    bad = {k: v for k, v in rcs.items() if v != 0}
+    print("\nbatch_close: %s" % ("ALL OK" if not bad else "FAILED: %s" % bad))
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
