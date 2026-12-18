@@ -1,0 +1,162 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "dd_spec.schema.json",
+  "title": "dd_spec v5 draft: compact due-diligence spec (LLM output contract)",
+  "description": "Draft schema for the v5 compact DD spec. The LLM only fills verdicts, short summaries, denominators/windows and evidence_id references; build_report expands evidence/links/tables/metrics to v4-compatible _data. Instances must not reference the excluded X directory or restate raw URLs as evidence (use evidence_refs).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema", "slug", "source_sha", "degraded_level", "summary",
+    "axes", "axis_basis", "risks", "claims", "channels",
+    "convergence", "timeline", "account_note",
+    "blocked_items", "pending", "selfcheck", "score", "deductions", "final"
+  ],
+  "properties": {
+    "schema": {"const": "dd_spec_v5"},
+    "slug": {"type": "string", "minLength": 1, "maxLength": 300},
+    "source_sha": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "degraded_level": {"enum": ["A", "B", "C"]},
+    "summary": {"type": "string", "minLength": 20, "maxLength": 1500},
+    "axes": {"$ref": "#/$defs/axes"},
+    "axis_basis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["facts", "evidence", "intent"],
+      "properties": {
+        "facts": {"type": "string", "minLength": 1, "maxLength": 600},
+        "evidence": {"type": "string", "minLength": 1, "maxLength": 600},
+        "intent": {"type": "string", "minLength": 1, "maxLength": 600}
+      }
+    },
+    "risks": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 5,
+      "items": {"type": "string", "minLength": 1, "maxLength": 500}
+    },
+    "claims": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 60,
+      "items": {"$ref": "#/$defs/claim"}
+    },
+    "channels": {
+      "type": "object",
+      "minProperties": 3,
+      "propertyNames": {"enum": ["primary", "official", "github", "media", "archive", "wechat"]},
+      "additionalProperties": {"$ref": "#/$defs/channel"}
+    },
+    "convergence": {"type": "string", "minLength": 1, "maxLength": 500},
+    "timeline": {"type": "string", "minLength": 1, "maxLength": 500},
+    "recompute": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {"type": "string", "minLength": 1, "maxLength": 500}
+    },
+    "account_note": {"type": "string", "minLength": 1, "maxLength": 1000},
+    "blocked_items": {
+      "type": "array",
+      "maxItems": 30,
+      "items": {"$ref": "#/$defs/blocked_item"}
+    },
+    "pending": {
+      "type": "array",
+      "maxItems": 30,
+      "items": {"type": "string", "minLength": 1, "maxLength": 500}
+    },
+    "selfcheck": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "items": {"type": "string", "minLength": 1, "maxLength": 500}
+    },
+    "score": {"type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?\\s*/\\s*10$"},
+    "deductions": {"type": "string", "minLength": 1, "maxLength": 600},
+    "final": {"type": "string", "minLength": 1, "maxLength": 600},
+    "fp_events": {"type": "array", "maxItems": 20, "items": {"type": "object"}},
+    "second_pass_required": {"type": "boolean"},
+    "second_pass": {"type": ["object", "null"]}
+  },
+  "$defs": {
+    "axes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["facts", "evidence", "intent"],
+      "properties": {
+        "facts": {"enum": ["green", "yellow", "red"]},
+        "evidence": {"enum": ["green", "yellow", "red"]},
+        "intent": {"enum": ["green", "yellow", "red"]}
+      }
+    },
+    "claim": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id", "quote", "verdict", "axis", "attribution", "primary_source",
+        "source_consistent", "independently_verified", "single_source", "evidence_refs"
+      ],
+      "properties": {
+        "id": {"type": "string", "pattern": "^C[0-9]{2,3}$"},
+        "quote": {"type": "string", "minLength": 1, "maxLength": 800},
+        "type": {"type": "string", "maxLength": 40},
+        "verdict": {"enum": ["证实", "证伪", "部分真实", "无法判定"]},
+        "vague": {"type": "boolean"},
+        "axis": {"enum": ["green", "yellow", "red"]},
+        "attribution": {"enum": ["direct_link", "named_institution", "anonymous", "none"]},
+        "primary_source": {"type": "boolean"},
+        "source_consistent": {"type": "boolean"},
+        "independently_verified": {"type": "boolean"},
+        "single_source": {"type": "boolean"},
+        "denominator": {"type": "string", "maxLength": 300},
+        "window": {"type": "string", "maxLength": 100},
+        "evidence_refs": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {"type": "string", "pattern": "^EV-[A-Za-z0-9_.-]+$"}
+        },
+        "notes": {"type": "string", "maxLength": 500},
+        "blocked_ref": {"type": "string", "maxLength": 300}
+      }
+    },
+    "channel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["attempted", "success"],
+      "properties": {
+        "attempted": {"type": "boolean"},
+        "success": {"type": "boolean"},
+        "note": {"type": "string", "maxLength": 500}
+      }
+    },
+    "blocked_item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["item", "attempts"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^BLK-[0-9]{2,3}$"},
+        "item": {"type": "string", "minLength": 1, "maxLength": 600},
+        "claim_refs": {
+          "type": "array",
+          "items": {"type": "string", "pattern": "^C[0-9]{2,3}$"}
+        },
+        "attempts": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 30,
+          "items": {"$ref": "#/$defs/attempt"}
+        }
+      }
+    },
+    "attempt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status"],
+      "properties": {
+        "url": {"type": "string", "minLength": 1, "maxLength": 500},
+        "command": {"type": "string", "minLength": 1, "maxLength": 300},
+        "status": {"type": "string", "minLength": 1, "maxLength": 40},
+        "note": {"type": "string", "maxLength": 300}
+      }
+    }
+  }
+}

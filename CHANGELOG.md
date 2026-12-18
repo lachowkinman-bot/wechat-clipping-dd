@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased (0.2.0 development) - 2026-12-18
+
+- v5 reuse layer P0: v4 baseline snapshot + three draft schemas + schema validator.
+- `scripts/baseline_v4.py`: read-only v4 baseline snapshot (`--write` / `--check`), X-clean boundary guard.
+- `scripts/schema_check.py`: zero-dependency JSON Schema subset validator (`$ref`, type, enum, const, pattern, required, additionalProperties, oneOf, ...).
+- `schemas/dd_spec.schema.json`, `schemas/reuse_spec.schema.json`, `schemas/graph.schema.json`: v5 draft contracts (compact DD spec, reuse asset card spec, graph node/edge record).
+- `tests/schema_samples.py`: valid/invalid sample instances for the three draft schemas.
+- `evals/run_evals.py`: E9 (schema accept/reject, 24 checks) + E10 (baseline snapshot write/check/drift/X clean, 9 checks); suite now 10/10 PASS.
+- v5 reuse layer P1 (mechanical base, pack v1 frozen):
+- `scripts/article_pack.py`: zero-token compact pack — frontmatter, headings, paragraphs with 1-based line ranges/ids (P/H), numbers, dates, quotes, code blocks (fence coverage), tables, links (meaningful), images; deterministic output cached by source sha256 + pack_version; hard 12k-char pack.md budget; `--slice`/`--para` lookup for long articles; explicit X prune.
+- `scripts/evidence_registry.py`: wraps probe.json/source.json into stable `EV-<sha1(url)[:12]>` evidence IDs with status/HTTP/Wayback/access records (`_work/<slug>.evidence.json`); `--live` delegates to dd_pipeline probe.
+- `scripts/spec_lint.py`: schema + semantic lint for dd_spec / reuse_spec / graph(JSONL) — verdict/evidence/blocked binding/channels/axis rules, evidence registry referential integrity, source_sha vs manifest, reuse rights evidence rules, graph dangling-edge check, X-reference rejection, targeted fix hints.
+- `tests/fixtures.py`: `build_pack_vault()` (normal w/ code+table+links, missing frontmatter, 120-paragraph long text, no-link, X-secret).
+- `evals/run_evals.py`: E11 (article_pack, 15 checks) + E12 (evidence_registry + spec_lint, 16 checks); suite now 12/12 PASS.
+
 ## 0.1.0 - 2026-12-15
 
 - 首个版本：可续跑公众号剪藏批量尽调技能。

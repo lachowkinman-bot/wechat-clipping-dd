@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Fixture builders for the wechat-clipping-dd evals. No real clippings are used."""
-import hashlib, json, os, shutil, tempfile
+import hashlib, json, os, re, shutil, tempfile
+from urllib.parse import urlparse
 
 
 def fresh(name):
@@ -67,4 +68,188 @@ def build_triage_vault():
     write_clip(root, 'Inbox/a.md', 'A', 'https://mp.weixin.qq.com/s/aaa', 'A body ' * 50)
     write_clip(root, 'Inbox/b.md', 'B', 'https://mp.weixin.qq.com/s/bbb', 'B body ' * 50)
     write_clip(root, os.path.join('X', 'XSECRET.md'), 'X', 'https://mp.weixin.qq.com/s/xxx', 'X SECRET ' * 50)
+    return root
+
+
+def build_baseline_vault():
+    """Minimal vault for baseline_v4.py write/check eval (E10)."""
+    root = fresh('baseline')
+    dd = os.path.join(root, '_DD_Reports')
+    for d in ('_data', '_attempts', '_evals', '_work', os.path.join('_tools', 'vendor')):
+        os.makedirs(os.path.join(dd, d), exist_ok=True)
+    a = write_clip(root, 'Inbox/a.md', 'A', 'https://mp.weixin.qq.com/s/aaa', 'A body ' * 50)
+    b = write_clip(root, 'Inbox/b.md', 'B', 'https://mp.weixin.qq.com/s/bbb', 'B body ' * 50)
+    write_clip(root, os.path.join('X', 'XSECRET.md'), 'XSECRET', 'https://mp.weixin.qq.com/s/xxx', 'XSECRET ' * 50)
+    items = [
+        {'slug': 'a', 'path': 'Inbox\\a.md', 'dir': 'Inbox', 'status': 'done', 'dd_version': 'v4',
+         'sha256': sha(a), 'body_chars': 300},
+        {'slug': 'b', 'path': 'Inbox\\b.md', 'dir': 'Inbox', 'status': 'pending',
+         'sha256': sha(b), 'body_chars': 300},
+        {'slug': 'derived', 'path': 'Inbox\\derived.md', 'dir': 'Inbox', 'status': 'skipped',
+         'count_as_unique': False, 'sha256': '0' * 64, 'body_chars': 10},
+    ]
+    counts = {'pending': 1, 'skipped': 1, 'done': 1, 'total': 3, 'pending_articles': 1, 'blocked': 0}
+    man = {'schema': 4, 'dd_version': 'v4', 'generated_at': '2026-12-15T00:00:00+08:00',
+           'root': root, 'allowed_dirs': ['Inbox', 'MTF', 'OverseasRules', 'ZIXUN'],
+           'excluded_dirs': ['X'], 'batch_size': 5, 'counts': counts, 'remaining': 1, 'items': items}
+    with open(os.path.join(dd, '_manifest.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(man, f, ensure_ascii=False, indent=1)
+    with open(os.path.join(dd, '_state.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump({'updated_at': '2026-12-15T00:00:00+08:00', 'dd_version': 'v4', 'counts': counts,
+                   'remaining': 1, 'batches_completed': 0, 'last_batch': [], 'next_batch': ['b'],
+                   'blocked_slugs': []}, f, ensure_ascii=False)
+    with open(os.path.join(dd, 'a.dd.md'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('# 1. 执行摘要\n\nfixture report\n')
+    with open(os.path.join(dd, '_data', 'a.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump({'slug': 'a'}, f)
+    with open(os.path.join(dd, '_attempts', 'a.log'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('[fixture] GATE PASS\n')
+    for name, payload in (('dd_pipeline.py', '# fixture pipeline\n'),
+                          ('make_b1_specs.py', '# ' + 'x' * 80 + '\n'),
+                          ('make_b2_specs.py', '# ' + 'y' * 120 + '\n')):
+        with open(os.path.join(dd, '_tools', name), 'w', encoding='utf-8', newline='\n') as f:
+            f.write(payload)
+    for name, payload in (('spec_b1_1.json', '{}'), ('spec_b1_2.json', '{"a": 1}')):
+        with open(os.path.join(dd, '_work', name), 'w', encoding='utf-8', newline='\n') as f:
+            f.write(payload)
+    with open(os.path.join(dd, '_work', 'b1_i1.py'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('# helper\n')
+    with open(os.path.join(dd, '_evals', 'baseline.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump({'generated_at': '2026-12-15T00:00:00+08:00', 'articles_done': 1, 'articles_unique': 1,
+                   'hard_checks': 10, 'hard_passed': 10, 'hard_failed': 0, 'mean_provenance': 0.9,
+                   'mean_primary_source': 0.5, 'axes': {}}, f)
+    with open(os.path.join(dd, '_tools', 'vendor', 'longform-to-skill.lock.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump({'name': 'longform-to-skill', 'tag': 'v1.4.7', 'commit': '2363c7df'}, f)
+    return root
+
+_URL_RE = re.compile(r'https?://[^\s\)\]\>"\'<`*]+')
+_ASSET_SUBSTR = ("pbs.twimg.com", "mmbiz.qpic.cn", "mmbiz.qlogo.cn", "res.wx.qq.com", "wx.qlogo.cn")
+
+
+def _wl_links(text):
+    """Meaningful links like dd_pipeline triage (asset hosts excluded)."""
+    out, seen = [], set()
+    for m in _URL_RE.finditer(text):
+        u = m.group(0).rstrip(".,;:!?，。；：！？、）)]}>\"'")
+        if not u.startswith("http") or "www.w3.org/" in u or u in seen:
+            continue
+        h = (urlparse(u).hostname or "").lower()
+        if any(a in h for a in _ASSET_SUBSTR):
+            continue
+        seen.add(u)
+        out.append(u)
+    return out
+
+
+NORMAL_MD = (
+    "---\n"
+    "title: \"测试文章：含代码块与表格\"\n"
+    "source-url: \"https://mp.weixin.qq.com/s/NormalOne\"\n"
+    "author: \"作者甲\"\n"
+    "site: \"示例站\"\n"
+    "published-date: 2026-08-21\n"
+    "clipped-on: 2026-12-15\n"
+    "tags: [article, test]\n"
+    "---\n\n"
+    "# 一、引言\n\n"
+    "这是第一段，包含一个数字 75% 和一个日期 2026年9月10日，以及“一句引述”。\n\n"
+    "## 二、代码\n\n"
+    "```python\n"
+    "def hello():\n"
+    "    return \"world\"\n"
+    "```\n\n"
+    "| 指标 | 数值 |\n"
+    "|---|---|\n"
+    "| A | 12 |\n"
+    "| B | 34 |\n\n"
+    "参考链接：[示例](https://example.com/a) 和 https://github.com/example/repo\n\n"
+    "> 引用块的一句原文。\n\n"
+    "![图](https://mmbiz.qpic.cn/a.png)\n"
+)
+NOFM_MD = "# 无 frontmatter 的文章\n\n第一段没有 frontmatter，但有 https://example.com/nofm 一个链接。\n\n第二段结束。\n"
+NOLINK_MD = "---\ntitle: \"无链接文章\"\nsource-url: \"\"\n---\n\n没有任何外链的短文。\n\n第二段写了一些数字 12 条。\n"
+
+
+def build_pack_vault():
+    """Fixture vault for P1: article_pack / evidence_registry / spec_lint (E11/E12)."""
+    root = fresh('pack')
+    dd = os.path.join(root, '_DD_Reports')
+    work = os.path.join(dd, '_work')
+    os.makedirs(work, exist_ok=True)
+    os.makedirs(os.path.join(dd, '_cache'), exist_ok=True)
+
+    long_paras = []
+    for i in range(1, 121):
+        long_paras.append("第%d段：" % i + ("这是用于超长文测试的正文内容，配有数字 %d%% 和日期 2026-09-%02d。" % (i, (i % 28) + 1)) * 8)
+    long_md = "---\ntitle: \"超长文\"\nsource-url: \"https://example.com/long\"\n---\n\n" + "\n\n".join(long_paras) + "\n"
+
+    files = {
+        "Inbox/normal.md": NORMAL_MD,
+        "Inbox/nofm.md": NOFM_MD,
+        "Inbox/nolink.md": NOLINK_MD,
+        "Inbox/long.md": long_md,
+    }
+    paths = {}
+    for rel, content in files.items():
+        p = os.path.join(root, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w", encoding="utf-8", newline="\n") as f:
+            f.write(content)
+        paths[rel] = p
+    write_clip(root, os.path.join("X", "XSECRET.md"), "SECRET X", "https://example.com/secret", "XSECRET body " * 30)
+
+    def item(slug, rel, extra=None):
+        text = open(paths[rel], encoding="utf-8").read()
+        d = {"slug": slug, "path": rel.replace("/", "\\"), "dir": rel.split("/")[0], "status": "pending",
+             "sha256": sha(paths[rel]), "body_chars": len(text), "links": _wl_links(text), "link_count": len(_wl_links(text))}
+        if extra:
+            d.update(extra)
+        return d
+
+    items = [
+        item("normal", "Inbox/normal.md", {
+            "frontmatter": {"title": "测试文章：含代码块与表格", "source-url": "https://mp.weixin.qq.com/s/NormalOne",
+                            "author": "作者甲", "site": "示例站", "published-date": "2026-08-21",
+                            "clipped-on": "2026-12-15", "tags": ["article", "test"]},
+            "status": "done", "dd_version": "v4"}),
+        item("nofm", "Inbox/nofm.md", {"frontmatter": {}}),
+        item("nolink", "Inbox/nolink.md", {"frontmatter": {"title": "无链接文章", "source-url": ""}}),
+        item("long", "Inbox/long.md", {"frontmatter": {"title": "超长文", "source-url": "https://example.com/long"}}),
+    ]
+    counts = {"pending": 3, "done": 1, "skipped": 0, "total": 4, "pending_articles": 3, "blocked": 0}
+    man = {"schema": 4, "dd_version": "v4", "generated_at": "2026-12-15T00:00:00+08:00", "root": root,
+           "allowed_dirs": ["Inbox", "MTF", "OverseasRules", "ZIXUN"], "excluded_dirs": ["X"],
+           "batch_size": 5, "counts": counts, "remaining": 3, "items": items}
+    with open(os.path.join(dd, '_manifest.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(man, f, ensure_ascii=False, indent=1)
+    with open(os.path.join(dd, '_state.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump({'counts': counts, 'remaining': 3, 'batches_completed': 0, 'updated_at': '2026-12-15T00:00:00+08:00',
+                   'next_batch': ['nofm', 'nolink', 'long']}, f, ensure_ascii=False)
+
+    probe = {
+        "slug": "normal", "probed_at": "2026-12-15T10:00:00+08:00",
+        "results": [
+            {"url": "https://mp.weixin.qq.com/s/NormalOne", "accessed_at": "2026-12-15T10:00:00+08:00",
+             "http": 200, "status": "ok", "final": "https://mp.weixin.qq.com/s/NormalOne", "bytes": 5000,
+             "title": "测试文章", "blocked": False, "error": None, "cache": "_DD_Reports/_cache/normal.html",
+             "basis": "live", "elapsed_ms": 100,
+             "wayback": {"url": "https://web.archive.org/cdx/x", "target": "https://mp.weixin.qq.com/s/NormalOne",
+                         "accessed_at": "2026-12-15T10:00:00+08:00", "status": "ok", "http": 200,
+                         "snapshots": 0, "first": None, "last": None, "error": None}},
+            {"url": "https://example.com/a", "accessed_at": "2026-12-15T10:00:00+08:00",
+             "http": 403, "status": "access_blocked", "final": "https://example.com/a", "bytes": 0,
+             "title": "", "blocked": False, "error": None, "cache": None, "basis": "live", "elapsed_ms": 50,
+             "wayback": {"url": "https://web.archive.org/cdx/y", "target": "https://example.com/a",
+                         "accessed_at": "2026-12-15T10:00:00+08:00", "status": "ok", "http": 200,
+                         "snapshots": 1, "first": "20250101000000", "last": "20250101000000", "error": None}},
+        ],
+    }
+    with open(os.path.join(work, 'normal.probe.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(probe, f, ensure_ascii=False, indent=1)
+    src = {"slug": "normal", "url": "https://mp.weixin.qq.com/s/NormalOne",
+           "final_url": "https://mp.weixin.qq.com/s/NormalOne", "fetched_at": "2026-12-15T10:00:00+08:00",
+           "http": 200, "parse_ok": True, "title": "测试文章", "account": "测试号", "author": "作者甲",
+           "published": "2026-08-21", "text": "正文", "text_chars": 2, "images": 1}
+    with open(os.path.join(work, 'normal.source.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(src, f, ensure_ascii=False)
     return root

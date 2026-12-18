@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "graph.schema.json",
+  "title": "graph record v5 draft: one JSONL line is one node or one edge",
+  "description": "Draft schema for _graph/nodes.jsonl + edges.jsonl records. Every node and edge carries provenance (source_slug, source_sha, span, evidence_ref, verdict, confidence, version). Edge vocabulary is closed; edges without provenance or pointing at X are invalid.",
+  "$defs": {
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_slug", "source_sha", "span", "evidence_ref", "verdict", "confidence", "version"],
+      "properties": {
+        "source_slug": {"type": "string", "minLength": 1, "maxLength": 300},
+        "source_sha": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "span": {"type": "string", "minLength": 1, "maxLength": 100},
+        "evidence_ref": {"type": "string", "minLength": 1, "maxLength": 300},
+        "verdict": {"enum": ["证实", "证伪", "部分真实", "无法判定", "n/a"]},
+        "confidence": {"enum": ["high", "medium", "low"]},
+        "version": {"type": "string", "minLength": 1, "maxLength": 20}
+      }
+    },
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["record_type", "id", "type", "label", "provenance"],
+      "properties": {
+        "record_type": {"const": "node"},
+        "id": {"type": "string", "pattern": "^[a-z]+:[A-Za-z0-9_.:-]+$"},
+        "type": {
+          "enum": [
+            "Article", "Claim", "Source", "Evidence", "Account", "Author",
+            "Organization", "ProductOrRepo", "Method", "CodeAsset",
+            "SkillCandidate", "Skill", "Concept", "LicenseRecord", "Topic"
+          ]
+        },
+        "label": {"type": "string", "minLength": 1, "maxLength": 300},
+        "provenance": {"$ref": "#/$defs/provenance"},
+        "attrs": {"type": "object"}
+      }
+    },
+    "edge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["record_type", "id", "type", "from", "to", "provenance"],
+      "properties": {
+        "record_type": {"const": "edge"},
+        "id": {"type": "string", "pattern": "^[a-z]+:[A-Za-z0-9_.:-]+$"},
+        "type": {
+          "enum": [
+            "cites", "claims", "supports", "refutes", "partially_supports",
+            "mentions", "proposes", "uses_tool", "implements", "derives_skill",
+            "licensed_under", "complements", "contradicts", "extends",
+            "prerequisite", "same_source", "has_evidence", "blocked_by"
+          ]
+        },
+        "from": {"type": "string", "pattern": "^[a-z]+:[A-Za-z0-9_.:-]+$"},
+        "to": {"type": "string", "pattern": "^[a-z]+:[A-Za-z0-9_.:-]+$"},
+        "provenance": {"$ref": "#/$defs/provenance"},
+        "attrs": {"type": "object"}
+      }
+    }
+  },
+  "oneOf": [
+    {"$ref": "#/$defs/node"},
+    {"$ref": "#/$defs/edge"}
+  ]
+}

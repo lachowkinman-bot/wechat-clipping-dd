@@ -1,0 +1,159 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "reuse_spec.schema.json",
+  "title": "reuse_spec v5 draft: reuse asset card contract",
+  "description": "Draft schema for the v5 reuse asset card spec (LLM output contract). Every asset needs source_refs (line range / paragraph id / evidence id / URL) and an explicit rights classification. Unknown licences must be blocked/reference_rewrite_only, never direct_commercial_ok. Skill candidates only use longform-to-skill routes A-F and status candidate/verified/rejected.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema", "slug", "source_sha", "grade", "one_liner",
+    "assets", "skill_candidates", "graph", "blocked_refs"
+  ],
+  "properties": {
+    "schema": {"const": "reuse_spec_v5"},
+    "slug": {"type": "string", "minLength": 1, "maxLength": 300},
+    "source_sha": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "reuse_version": {"type": "string", "maxLength": 20},
+    "grade": {"enum": ["high", "medium", "low", "none"]},
+    "one_liner": {"type": "string", "minLength": 1, "maxLength": 300},
+    "assets": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {"$ref": "#/$defs/asset"}
+    },
+    "skill_candidates": {
+      "type": "array",
+      "maxItems": 5,
+      "items": {"$ref": "#/$defs/skill_candidate"}
+    },
+    "graph": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entities", "relations"],
+      "properties": {
+        "entities": {
+          "type": "array",
+          "maxItems": 40,
+          "items": {"$ref": "#/$defs/entity"}
+        },
+        "relations": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {"$ref": "#/$defs/relation"}
+        }
+      }
+    },
+    "blocked_refs": {
+      "type": "array",
+      "maxItems": 30,
+      "items": {"type": "string", "minLength": 1, "maxLength": 300}
+    }
+  },
+  "$defs": {
+    "source_ref": {
+      "type": "string",
+      "pattern": "^(L[0-9]+(-L?[0-9]+)?|P[0-9]+|EV-[A-Za-z0-9_.-]+|https?://[^\\s]+)$"
+    },
+    "asset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["asset_id", "kind", "title", "summary", "source_refs", "rights", "reuse_mode"],
+      "properties": {
+        "asset_id": {"type": "string", "pattern": "^A[0-9]{2,3}$"},
+        "kind": {
+          "enum": [
+            "methodology", "framework", "checklist", "decision_rule",
+            "code_repo", "code_snippet", "prompt", "template",
+            "design_architecture", "operating_logic", "action_plan", "other"
+          ]
+        },
+        "title": {"type": "string", "minLength": 1, "maxLength": 120},
+        "summary": {"type": "string", "minLength": 1, "maxLength": 500},
+        "source_refs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": {"$ref": "#/$defs/source_ref"}
+        },
+        "rights": {"$ref": "#/$defs/rights"},
+        "reuse_mode": {"enum": ["direct", "adapt", "rewrite_reference", "blocked"]},
+        "effort": {"enum": ["low", "medium", "high"]},
+        "artifact_path": {"type": "string", "maxLength": 300}
+      }
+    },
+    "rights": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rights_class", "obligations"],
+      "properties": {
+        "rights_class": {
+          "enum": ["direct_commercial_ok", "attribution_required", "reference_rewrite_only", "blocked"]
+        },
+        "spdx": {"type": "string", "maxLength": 40},
+        "license_evidence_url": {"type": "string", "maxLength": 500},
+        "checked_at": {"type": "string", "maxLength": 40},
+        "obligations": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {"type": "string", "maxLength": 300}
+        }
+      }
+    },
+    "skill_candidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["route", "confidence", "suggested_name", "stages", "status", "rationale"],
+      "properties": {
+        "route": {"enum": ["A", "B", "C", "D", "E", "F"]},
+        "confidence": {"enum": ["high", "medium", "low"]},
+        "suggested_name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,63}$"},
+        "stages": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": {"type": "string", "minLength": 1, "maxLength": 80}
+        },
+        "status": {"enum": ["candidate", "verified", "rejected"]},
+        "rationale": {"type": "string", "minLength": 1, "maxLength": 500},
+        "artifact_path": {"type": "string", "maxLength": 300}
+      }
+    },
+    "entity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "name", "source_refs"],
+      "properties": {
+        "type": {
+          "enum": [
+            "Article", "Claim", "Source", "Evidence", "Account", "Author",
+            "Organization", "ProductOrRepo", "Method", "CodeAsset",
+            "SkillCandidate", "Skill", "Concept", "LicenseRecord", "Topic"
+          ]
+        },
+        "name": {"type": "string", "minLength": 1, "maxLength": 200},
+        "source_refs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": {"$ref": "#/$defs/source_ref"}
+        }
+      }
+    },
+    "relation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "target", "evidence_refs"],
+      "properties": {
+        "type": {"enum": ["complements", "contradicts", "extends", "prerequisite", "same_source"]},
+        "target": {"type": "string", "minLength": 1, "maxLength": 300},
+        "evidence_refs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": {"$ref": "#/$defs/source_ref"}
+        },
+        "rationale": {"type": "string", "maxLength": 300}
+      }
+    }
+  }
+}

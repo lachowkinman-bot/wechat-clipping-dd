@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """Deterministic eval suite for wechat-clipping-dd. Run: python -I evals/run_evals.py"""
-import difflib, json, os, subprocess, sys
+import copy, difflib, hashlib, json, os, subprocess, sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -10,8 +10,11 @@ SCRIPTS = SKILL / 'scripts'
 sys.path.insert(0, str(SCRIPTS))
 sys.path.insert(0, str(SKILL / 'tests'))
 from common import canon_url, clean_body                     # noqa: E402
-from fixtures import build_dedup_vault, build_triage_vault, fresh, write_clip  # noqa: E402
+from fixtures import (build_baseline_vault, build_dedup_vault, build_pack_vault,  # noqa: E402
+                      build_triage_vault, fresh, write_clip)
 from dd_eval import recompute_metrics                         # noqa: E402
+from schema_samples import (invalid_cases, valid_dd_spec, valid_graph_edge,  # noqa: E402
+                            valid_graph_node, valid_reuse_spec)
 
 PY = sys.executable
 ENV = dict(os.environ, PYTHONIOENCODING='utf-8', PYTHONUTF8='1')
@@ -165,6 +168,192 @@ def e8():
     return not leak, '%d outputs leaked XSECRET' % len(leak)
 
 
+# ---------------- E9 v5 schema drafts accept valid / reject missing+illegal
+def e9():
+    from schema_check import Validator, load_schema
+    S = SKILL / 'schemas'
+    schemas = {
+        'dd_spec': load_schema(S / 'dd_spec.schema.json'),
+        'reuse_spec': load_schema(S / 'reuse_spec.schema.json'),
+        'graph': load_schema(S / 'graph.schema.json'),
+    }
+    checks, bad = 0, []
+    valids = [('dd_spec', valid_dd_spec()), ('reuse_spec', valid_reuse_spec()),
+              ('graph', valid_graph_node()), ('graph', valid_graph_edge())]
+    for key, obj in valids:
+        checks += 1
+        errs = Validator(schemas[key]).validate(obj)
+        if errs:
+            bad.append('%s valid rejected: %s' % (key, errs[0]))
+    for key, name, obj in invalid_cases():
+        checks += 1
+        if not Validator(schemas[key]).validate(obj):
+            bad.append(name + ' NOT rejected')
+    return not bad, '%d/%d checks%s' % (checks - len(bad), checks, (' | ' + '; '.join(bad[:3])) if bad else '')
+
+
+# ---------------- E10 P0 baseline snapshot write/check reproducible + drift detected + X clean
+def e10():
+    root = build_baseline_vault()
+    bv = SCRIPTS / 'baseline_v4.py'
+    r = run([PY, bv, '--root', root, '--skill-dir', SKILL, '--write'])
+    r2 = run([PY, bv, '--root', root, '--skill-dir', SKILL, '--check'])
+    snap_p = os.path.join(root, '_DD_Reports', '_data', '_baseline_v4_snapshot.json')
+    snap = json.load(open(snap_p, encoding='utf-8'))
+    blob = json.dumps(snap, ensure_ascii=False)
+    checks = [
+        r.returncode == 0,
+        r2.returncode == 0 and 'SNAPSHOT OK' in (r2.stdout or ''),
+        snap['inventory']['by_status'] == {'done': 1, 'pending': 1, 'skipped': 1},
+        snap['inventory']['unique_source_articles'] == 2,
+        snap['inventory']['unique_done'] == 1,
+        snap['spec_generators']['count'] == 2,
+        snap['spec_generators']['total_bytes'] == 206,
+        snap['boundary']['x_refs'] == 0 and 'XSECRET' not in blob,
+    ]
+    # drift: modifying a report must make --check fail (snapshot is recomputable, not decorative)
+    with open(os.path.join(root, '_DD_Reports', 'a.dd.md'), 'a', encoding='utf-8', newline='\n') as f:
+        f.write('changed\n')
+    r3 = run([PY, bv, '--root', root, '--skill-dir', SKILL, '--check'])
+    checks.append(r3.returncode == 1 and 'SNAPSHOT DRIFT' in (r3.stdout or ''))
+    return all(checks), '%d/%d checks' % (sum(bool(c) for c in checks), len(checks))
+
+
+# ---------------- E11 P1 article_pack: coverage, determinism, long text, no-frontmatter, no-link, X prune
+def e11():
+    root = build_pack_vault()
+    ap = SCRIPTS / 'article_pack.py'
+    work = os.path.join(root, '_DD_Reports', '_work')
+    pj = os.path.join(work, 'normal.pack.json')
+    pm = os.path.join(work, 'normal.pack.md')
+    r = run([PY, ap, '--root', root, '--slug', 'normal', '--json'])
+    man = json.load(open(os.path.join(root, '_DD_Reports', '_manifest.json'), encoding='utf-8'))
+    it = next(x for x in man['items'] if x['slug'] == 'normal')
+    pack = json.load(open(pj, encoding='utf-8'))
+    md = open(pm, encoding='utf-8').read()
+    checks = [
+        r.returncode == 0 and os.path.exists(pj) and os.path.exists(pm),
+        pack['frontmatter'] == it['frontmatter'],
+        {l['url'] for l in pack['links']} == set(it['links']),
+        pack['stats']['code_blocks'] == 1 and pack['code_blocks'][0]['lang'] == 'python',
+        pack['stats']['table_blocks'] == 1 and pack['tables'][0]['rows'] == 4,
+        any(n['raw'] == '75%' for n in pack['numbers']),
+        any(d['raw'] == '2026年9月10日' for d in pack['dates']),
+        any('一句引述' in q['text'] for q in pack['quotes']),
+        0 < pack['stats']['pack_md_chars'] <= 12000 and len(md) == pack['stats']['pack_md_chars'],
+    ]
+    lines = open(os.path.join(root, 'Inbox', 'normal.md'), encoding='utf-8').read().splitlines()
+    fence_lines = {i + 1 for i, l in enumerate(lines) if l.strip().startswith('```') or l.strip().startswith('~~~')}
+    covered = set()
+    for cb in pack['code_blocks']:
+        covered.add(cb['line_start']); covered.add(cb['line_end'])
+    checks.append(fence_lines == covered and pack['stats']['code_fence_lines'] == len(fence_lines))
+    # rerun --force must be byte-identical (diff=0); cached rerun says cached=true
+    h1 = hashlib.sha256(open(pj, 'rb').read()).hexdigest() + hashlib.sha256(open(pm, 'rb').read()).hexdigest()
+    run([PY, ap, '--root', root, '--slug', 'normal', '--force'])
+    h2 = hashlib.sha256(open(pj, 'rb').read()).hexdigest() + hashlib.sha256(open(pm, 'rb').read()).hexdigest()
+    r2 = run([PY, ap, '--root', root, '--slug', 'normal', '--json'])
+    checks.append(h1 == h2 and '"cached": true' in (r2.stdout or ''))
+
+    # missing frontmatter
+    rn = run([PY, ap, '--root', root, '--slug', 'nofm', '--json'])
+    pn = json.load(open(os.path.join(work, 'nofm.pack.json'), encoding='utf-8'))
+    checks.append(rn.returncode == 0 and pn['frontmatter_ok'] is False and pn['stats']['paragraphs'] >= 2
+                  and len(pn['links']) == 1)
+    # no links
+    rl = run([PY, ap, '--root', root, '--slug', 'nolink', '--json'])
+    pl = json.load(open(os.path.join(work, 'nolink.pack.json'), encoding='utf-8'))
+    checks.append(rl.returncode == 0 and pl['stats']['links'] == 0 and pl['links'] == [])
+    # long text: pack stays within budget; para / slice lookup works
+    rg = run([PY, ap, '--root', root, '--slug', 'long', '--json'])
+    pg = json.load(open(os.path.join(work, 'long.pack.json'), encoding='utf-8'))
+    rpara = run([PY, ap, '--root', root, '--slug', 'long', '--para', 'P1'])
+    ls = pg['paragraphs'][0]['line_start']
+    rslice = run([PY, ap, '--root', root, '--slug', 'long', '--slice', '%d-%d' % (ls, ls)])
+    checks.append(rg.returncode == 0 and pg['stats']['pack_md_chars'] <= 12000 and len(pg['paragraphs']) == 120
+                  and '第1段' in (rpara.stdout or '') and '第1段' in (rslice.stdout or ''))
+    # X prune: --file pointing at X must be refused
+    rx = run([PY, ap, '--root', root, '--file', os.path.join(root, 'X', 'XSECRET.md')])
+    checks.append(rx.returncode != 0 and 'excluded' in ((rx.stdout or '') + (rx.stderr or '')).lower())
+    return all(checks), '%d/%d checks' % (sum(bool(c) for c in checks), len(checks))
+
+
+# ---------------- E12 P1 evidence_registry + spec_lint
+def e12():
+    root = build_pack_vault()
+    work = os.path.join(root, '_DD_Reports', '_work')
+    er = SCRIPTS / 'evidence_registry.py'
+    r = run([PY, er, '--root', root, '--slug', 'normal', '--json'])
+    reg_p = os.path.join(work, 'normal.evidence.json')
+    checks = [r.returncode == 0 and os.path.exists(reg_p)]
+    reg = json.load(open(reg_p, encoding='utf-8'))
+    ids = [e['evidence_id'] for e in reg['entries']]
+    checks += [
+        reg['summary']['total'] == 2 and reg['summary']['ok'] == 1,
+        {e['status'] for e in reg['entries']} == {'ok', 'access_blocked'},
+        all(x.startswith('EV-') for x in ids) and len(set(ids)) == 2,
+        reg['entries'][0]['evidence_kind'] == 'primary_page',
+        reg['entries'][1]['wayback']['snapshots'] == 1,
+    ]
+    h1 = hashlib.sha256(open(reg_p, 'rb').read()).hexdigest()
+    run([PY, er, '--root', root, '--slug', 'normal', '--json'])
+    checks.append(h1 == hashlib.sha256(open(reg_p, 'rb').read()).hexdigest())
+
+    man = json.load(open(os.path.join(root, '_DD_Reports', '_manifest.json'), encoding='utf-8'))
+    sha_normal = next(x for x in man['items'] if x['slug'] == 'normal')['sha256']
+    lint = SCRIPTS / 'spec_lint.py'
+
+    def lint_doc(doc, name):
+        p = os.path.join(work, name)
+        with open(p, 'w', encoding='utf-8', newline='\n') as f:
+            json.dump(doc, f, ensure_ascii=False)
+        rr = run([PY, lint, p, '--root', root, '--json'])
+        try:
+            res = json.loads(rr.stdout)
+        except Exception:
+            res = {'valid': None, 'errors': [rr.stdout + rr.stderr]}
+        return rr.returncode, res
+
+    dd = valid_dd_spec(); dd['slug'] = 'normal'; dd['source_sha'] = sha_normal
+    dd['claims'][0]['evidence_refs'] = ids[:2]
+    rc, res = lint_doc(dd, 'lint_dd_valid.json')
+    checks.append(rc == 0 and res.get('valid') is True)
+    bad = copy.deepcopy(dd); bad['claims'][0]['evidence_refs'] = ['EV-doesnotexist']
+    rc1, res1 = lint_doc(bad, 'lint_dd_bad_eid.json')
+    checks.append(rc1 == 1 and any('not found in evidence registry' in e for e in res1.get('errors', [])))
+    bad2 = copy.deepcopy(dd); bad2['claims'][0]['verdict'] = '无法判定'; bad2['claims'][0].pop('vague', None)
+    rc2, res2 = lint_doc(bad2, 'lint_dd_bad_blocked.json')
+    checks.append(rc2 == 1 and any('blocked_ref' in e or 'blocked_items' in e for e in res2.get('errors', [])))
+    bad3 = copy.deepcopy(dd); bad3['source_sha'] = '0' * 64
+    rc3, res3 = lint_doc(bad3, 'lint_dd_bad_sha.json')
+    checks.append(rc3 == 1 and any('source_sha does not match manifest' in e for e in res3.get('errors', [])))
+    bad4 = copy.deepcopy(dd); bad4['summary'] = bad4['summary'] + ' Clippings\\X\\secret.md'
+    rc4, res4 = lint_doc(bad4, 'lint_dd_xref.json')
+    checks.append(rc4 == 1 and any('X directory reference' in e for e in res4.get('errors', [])))
+
+    ru = valid_reuse_spec(); ru['slug'] = 'normal'; ru['source_sha'] = sha_normal
+    rc5, res5 = lint_doc(ru, 'lint_reuse_valid.json')
+    checks.append(rc5 == 0 and res5.get('valid') is True)
+    badr = copy.deepcopy(ru)
+    badr['assets'][0]['rights']['rights_class'] = 'direct_commercial_ok'
+    rc6, res6 = lint_doc(badr, 'lint_reuse_bad_rights.json')
+    checks.append(rc6 == 1 and any('requires license_evidence_url' in e for e in res6.get('errors', [])))
+
+    node = valid_graph_node(); node2 = copy.deepcopy(node); node2['id'] = 'method:other'
+    edge = valid_graph_edge()
+    gp = os.path.join(work, 'lint_graph.jsonl')
+    with open(gp, 'w', encoding='utf-8', newline='\n') as f:
+        f.write('\n'.join(json.dumps(x, ensure_ascii=False) for x in (node, node2, edge)) + '\n')
+    rg = run([PY, lint, gp, '--root', root, '--json'])
+    checks.append(rg.returncode == 0 and json.loads(rg.stdout).get('valid') is True)
+    gp2 = os.path.join(work, 'lint_graph_bad.jsonl')
+    with open(gp2, 'w', encoding='utf-8', newline='\n') as f:
+        f.write('\n'.join(json.dumps(x, ensure_ascii=False) for x in (node, edge)) + '\n')
+    rg2 = run([PY, lint, gp2, '--root', root, '--json'])
+    checks.append(rg2.returncode == 1 and any('does not resolve to a node' in e for e in json.loads(rg2.stdout).get('errors', [])))
+    return all(checks), '%d/%d checks' % (sum(bool(c) for c in checks), len(checks))
+
+
 case('E1', 'canonical URL', e1)
 case('E2', 'body similarity', e2)
 case('E3', 'incremental triage', e3)
@@ -173,6 +362,10 @@ case('E5', 'metrics recompute', e5)
 case('E6', 'handoff determinism', e6)
 case('E7', 'workflow audit smoke', e7)
 case('E8', 'X boundary', e8)
+case('E9', 'v5 schema drafts', e9)
+case('E10', 'baseline v4 snapshot', e10)
+case('E11', 'P1 article_pack', e11)
+case('E12', 'P1 evidence_registry + spec_lint', e12)
 
 passed = sum(1 for x in RESULTS if x['ok'])
 print('\nRESULT: %d/%d PASS' % (passed, len(RESULTS)))
