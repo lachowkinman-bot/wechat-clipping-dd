@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0-beta.1 - 2026-12-18
+
+- P2 / G2 sealed: P2 sandbox replay PASS (10/10 machine checks; dd_spec mean 8,097 B, -62.24% vs 21,443 B baseline; sandbox gate 5/5 PASS; dd_eval hard_failed=0) and human confirmation of parity soft diffs recorded (`_meta/verify/P2_VERIFY.json`, `P2_PARITY_DIFF.md`). No code change in this release; version marks G2 passed.
+- `_meta/phase_status.json`: P2 completed, G2 passed, active_phase P3; next execution stage M2 (v4 batch 45 prerequisite).
+
 ## 0.2.0-alpha.6 - 2026-12-18
 
 - P2 compact DD (dd_spec_v5) implementation and render compatibility:
