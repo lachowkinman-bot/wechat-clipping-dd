@@ -227,7 +227,20 @@ def main():
             regression.append("mean_provenance: %s -> %s" % (baseline.get("mean_provenance"), scorecard["mean_provenance"]))
     scorecard["baseline"] = {"present": bool(baseline), "updated": bool(args.update_baseline), "regressions": regression}
     ts = re.sub(r"[^0-9]", "", scorecard["generated_at"])[:14]
-    dump_json(evdir / (ts + ".json"), scorecard)
+    # Idempotent snapshot: if the scorecard is unchanged since the latest eval file (ignoring generated_at),
+    # do not write a new timestamped file — reuse the existing generated_at so handoff/audit stay fresh.
+    existing = sorted([p for p in evdir.glob("*.json") if p.name != "baseline.json"])
+    prev = load_json(existing[-1]) if existing else None
+
+    def _sig(sc):
+        c = dict(sc or {})
+        c.pop("generated_at", None)
+        return json.dumps(c, ensure_ascii=False, sort_keys=True)
+
+    if (not args.update_baseline and prev and _sig(prev) == _sig(scorecard)):
+        scorecard["generated_at"] = prev.get("generated_at") or scorecard["generated_at"]
+    else:
+        dump_json(evdir / (ts + ".json"), scorecard)
     if args.update_baseline or not baseline:
         dump_json(baseline_path, scorecard)
         scorecard["baseline"]["present"] = True

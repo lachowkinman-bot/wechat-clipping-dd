@@ -9,6 +9,7 @@ Final v5 reuse-intelligence release (P0–P6, G0–G5 passed; evals 19/19):
 - P4: `skill_pipeline.py` (prepare/verify/finalize around longform-to-skill v1.4.7) + E17; verified skill `_skills/hermes-agent-full-setup/` (3 gates exit 0; A/B assertion 90% vs 25%; blind win 100%, gain 46.3%, no redundancy warning; grounding/source outside package; NOTICE + vendor lock).
 - P3: `reuse_prescreen.py` / `reuse_build.py` / `reuse_index.py` / `reuse_eval.py` (8 checks) + E16; 886 unique cards (14 full + 872 stubs); batch 46 live pilot 5/5 gate PASS.
 - P2: dd_spec_v5 sandbox replay 5/5, mean 8,097 B (-62.24% vs 21,443 B gate baseline), parity hard-consistent 5/5; E15.
+- Idempotent `dd_eval.py`: repeated runs with an unchanged scorecard reuse the latest snapshot timestamp instead of writing a new timestamped file, keeping the handoff auto block and 11-item audit fresh across repeated eval runs (E20; REV-024).
 - Post-hoc follow-ups (REV-019): H1/H2/H3 recorded as third-party interim reviews (`human_in_loop_required=true`); real Human-in-the-loop post-hoc review and `manual_review_status` remain pending; git push not performed.
 
 ## 0.2.0-beta.4 - 2026-12-18
