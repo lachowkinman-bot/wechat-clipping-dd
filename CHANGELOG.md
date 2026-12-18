@@ -11,6 +11,7 @@ Final v5 reuse-intelligence release (P0–P6, G0–G5 passed; evals 20/20):
 - P2: dd_spec_v5 sandbox replay 5/5, mean 8,097 B (-62.24% vs 21,443 B gate baseline), parity hard-consistent 5/5; E15.
 - Idempotent `dd_eval.py`: repeated runs with an unchanged scorecard reuse the latest snapshot timestamp instead of writing a new timestamped file, keeping the handoff auto block and 11-item audit fresh across repeated eval runs (E20; REV-024).
 - Post-hoc follow-ups (REV-019): H1/H2/H3 recorded as third-party interim reviews (`human_in_loop_required=true`); real Human-in-the-loop post-hoc review and `manual_review_status` remain pending; H4 git push executed with explicit user approval after acceptance.
+- Docs & licensing sync (REV-026): `README.md` rewritten for v5 (capabilities, 23-script table, 20 evals, 11-item audit, quick start, search keywords); `SKILL.md` frontmatter `description` updated (964 chars, lint-skill errors=0) with reuse/skill/graph/audit triggers + `license: Apache-2.0`; added `LICENSE` (Apache-2.0 full text) and `NOTICE` requiring non-author distribution/adaptation/commercial use to prominently credit `lachowkinman-bot` + repo link and preserve NOTICE; GitHub repo description/topics synced via `gh` for API/CLI searchability.
 
 ## 0.2.0-beta.4 - 2026-12-18
 

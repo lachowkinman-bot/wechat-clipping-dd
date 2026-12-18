@@ -1,0 +1,33 @@
+wechat-clipping-dd
+Copyright 2026 lachowkinman-bot (WenMoo)
+
+本作品依 Apache License, Version 2.0 授權；授權全文見本倉庫的 LICENSE 檔案。
+Licensed under the Apache License, Version 2.0 (the "License"); see the LICENSE file for the full text.
+
+署名与出处要求（重要 / Attribution requirement）
+------------------------------------------------
+依 Apache License 2.0 第 4 条（署名）与作者对非作者本人分发/商用的明确要求：
+
+  任何「非作者本人」（含公司、组织、机构、团队或个人）将本作品、其修改或衍生作品
+  用于**分发、转载、改编、集成或商业用途**时，必须在产品界面、文档、README、
+  发行说明或随附文件中**显著注明出处与作者署名**（须包含作者名与本仓库链接），
+  并保留本 NOTICE 的完整内容。
+
+  建议的标注格式（择一即可，须包含作者名与仓库链接）：
+    "Based on wechat-clipping-dd by lachowkinman-bot
+     (https://github.com/lachowkinman-bot/wechat-clipping-dd)"
+    「本产品基于 lachowkinman-bot 的 wechat-clipping-dd 开发」
+    "本作品改编自 wechat-clipping-dd © 2026 lachowkinman-bot，依 Apache-2.0 授权"
+
+  仅以「Apache-2.0」或「开源授权」概括不足以满足本要求，必须指向作者本人与本仓库链接。
+  非商业使用（含研究、教学、评估）同样应保留本 NOTICE；本 NOTICE 的保留与署名义务
+  源自 Apache-2.0 第 4 条，并非对授权条款的附加限制。
+
+第三方工具 / Third-party notice
+-------------------------------
+longform-to-skill v1.4.7（Apache-2.0；作者 lachowkinman-bot / WenMoo；
+https://github.com/lachowkinman-bot/longform-to-skill）
+
+  本仓库 P4 Skill 蒸馏流程固定调用该工具（`scripts/skill_pipeline.py`）；由该工具生成的
+  衍生作品同样必须保留其 NOTICE 与作者署名。longform-to-skill 内置公版 corpus 不在
+  Apache-2.0 授权范围内，本仓库未使用并已移除。
