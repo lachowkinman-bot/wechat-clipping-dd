@@ -235,6 +235,10 @@ def main():
     def _sig(sc):
         c = dict(sc or {})
         c.pop("generated_at", None)
+        b = c.get("baseline")
+        if isinstance(b, dict):
+            # baseline.present/updated are transient flags (first run vs later runs), not scorecard content
+            c["baseline"] = {"regressions": b.get("regressions") or []}
         return json.dumps(c, ensure_ascii=False, sort_keys=True)
 
     if (not args.update_baseline and prev and _sig(prev) == _sig(scorecard)):
