@@ -412,6 +412,14 @@ def e13():
     checks.append(r.returncode == 1 and failed('PL-7'))
     os.remove(b46)
 
+    # workflow identity drift: a Twitter/X long-form DD workflow must not pass as this one
+    cfg = json.loads(open(cfgp, encoding='utf-8').read())
+    cfg['workflow_identity']['workflow_id'] = 'twitter-longform-dd'
+    json.dump(cfg, open(cfgp, 'w', encoding='utf-8'), ensure_ascii=False)
+    r, j = lint()
+    checks.append(r.returncode == 1 and failed('PL-13'))
+    open(cfgp, 'w', encoding='utf-8', newline='\n').write(cfg_text)
+
     # frozen data drift must fail the baseline check
     with open(os.path.join(dd, 'a.dd.md'), 'a', encoding='utf-8', newline='\n') as f:
         f.write('changed\n')

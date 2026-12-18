@@ -304,6 +304,9 @@ def build_plan_vault():
     with open(os.path.join(dd, '_REUSE_WORKFLOW_PLAN.md'), 'w', encoding='utf-8', newline='\n') as f:
         f.write('# plan fixture\n\n> 文档编号：%s\n> 状态：fixture\n' % PLAN_VERSION)
     cfg = {'schema': 'dd_workflow_config_v1', 'version': 'v5-fixture', 'plan_version': PLAN_VERSION,
+           'workflow_identity': {'workflow_id': 'wechat-clipping-dd', 'root': root,
+                                 'skill_dir': os.path.join('skills', 'wechat-clipping-dd'),
+                                 'excluded_dirs': ['X']},
            'artifacts': {'phase_status': '_DD_Reports/_meta/phase_status.json',
                          'baseline_snapshot': '_DD_Reports/_meta/baseline_v4_snapshot.json',
                          'p0_verify': '_DD_Reports/_meta/verify/P0_VERIFY.json'},

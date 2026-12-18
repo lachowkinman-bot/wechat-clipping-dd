@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0-alpha.3 - 2026-12-18
+
+- Workflow isolation: `workflow_config.json` now carries `workflow_identity` (`wechat-clipping-dd`, root, skill dir, `X` excluded, isolation rule).
+- `plan_lint.py`: PL-13 (identity matches this root/skill and the root is not under X) and PL-14 (all v5 artifacts stay inside this workflow's `_DD_Reports`, no X path).
+- `evals/run_evals.py` E13: regress workflow-identity drift (a `twitter-longform-dd` identity must fail PL-13).
+
 ## 0.2.0-alpha.2 - 2026-12-18
 
 - `handoff_gen.py`: the auto handoff block no longer points at a stale per-batch prep script (`b40_prep.py`); it now defers to `_meta/phase_status.json` and `_HANDOFF.md` §5.

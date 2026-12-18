@@ -152,6 +152,31 @@ def main(argv=None):
     add("PL-9", "X boundary clean (manifest + baseline)", not x_items and snap_x == 0,
         "manifest_x=%d baseline_x=%r" % (len(x_items), snap_x))
 
+    # ---------- I: workflow identity and artifact isolation ----------
+    ident = cfg.get("workflow_identity") or {}
+
+    def _norm(p):
+        return os.path.normcase(os.path.abspath(str(p))) if p else ""
+
+    root_in_x = any(part.lower() == "x" for part in Path(root).parts)
+    ident_ok = (ident.get("workflow_id") == "wechat-clipping-dd"
+                and _norm(ident.get("root")) == _norm(root)
+                and Path(str(ident.get("skill_dir") or "")).name == "wechat-clipping-dd"
+                and "X" in (ident.get("excluded_dirs") or [])
+                and not root_in_x)
+    add("PL-13", "workflow identity is wechat-clipping-dd and matches this root/skill", ident_ok,
+        "id=%r root_match=%s skill=%r excluded=%r root_in_x=%s" % (
+            ident.get("workflow_id"), _norm(ident.get("root")) == _norm(root),
+            Path(str(ident.get("skill_dir") or "")).name, ident.get("excluded_dirs"), root_in_x))
+    bad_paths = []
+    for k, v in sorted((cfg.get("artifacts") or {}).items()):
+        rel = str(v).replace("\\", "/")
+        low = rel.lower()
+        if not rel.startswith("_DD_Reports/") or low.startswith("_dd_reports/x/") or "/x/" in low:
+            bad_paths.append("%s=%s" % (k, v))
+    add("PL-14", "all v5 artifacts stay inside this workflow's _DD_Reports (no X)", not bad_paths,
+        "; ".join(bad_paths) if bad_paths else "%d paths isolated" % len(cfg.get("artifacts") or {}))
+
     # ---------- V3: version sealing ----------
     sk = Path(args.skill_dir)
     ver = (sk / "VERSION").read_text(encoding="utf-8").strip() if (sk / "VERSION").exists() else ""
