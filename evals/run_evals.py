@@ -161,7 +161,7 @@ def e7():
     r = run([PY, SCRIPTS / 'workflow_audit.py', '--root', root, '--no-run', '--json'])
     res = first_json(r.stdout)
     statuses = {x['status'] for x in res}
-    ok = r.returncode == 1 and len(res) == 7 and statuses == {'ATTENTION'}
+    ok = r.returncode == 1 and len(res) == 11 and statuses == {'ATTENTION'}
     return ok, 'rc=%d rows=%d statuses=%s' % (r.returncode, len(res), sorted(statuses))
 
 
@@ -664,6 +664,75 @@ def e18():
     return all(checks), '%d/%d checks' % (sum(bool(c) for c in checks), len(checks))
 
 
+# ---------------- E19 P6 11-item audit: new checks 8-11 positive + negatives
+def e19():
+    root = fresh('audit11')
+    dd = os.path.join(root, '_DD_Reports')
+    meta = os.path.join(dd, '_meta')
+    gdir = os.path.join(dd, '_graph')
+    for d in (os.path.join(dd, '_data'), os.path.join(dd, '_skills', 'demo'), os.path.join(meta, 'verify'), gdir):
+        os.makedirs(d, exist_ok=True)
+
+    def wj(p, obj):
+        with open(p, 'w', encoding='utf-8', newline='\n') as f:
+            json.dump(obj, f, ensure_ascii=False)
+
+    with open(os.path.join(dd, '_REUSE_INDEX.md'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('# index\n')
+    wj(os.path.join(dd, '_data', '_reuse_index.json'), {'rows': 0})
+    rec = {'name': 'demo', 'status': 'verified',
+           'gates': {'pipeline_verify': True,
+                     'final_package': {'lint': {'pass': True}, 'ground_check': {'pass': True}, 'license_scan': {'pass': True}}},
+           'ab': {'redundancy_warning': False, 'relative_gain': 20.0},
+           'grounding_location': '_DD_Reports/_skills/_evidence/demo/grounding.json'}
+    rp = os.path.join(dd, '_skills', 'demo', 'skill_record.json')
+    wj(rp, rec)
+    wj(os.path.join(meta, 'verify', 'P4_VERIFY.json'), {'all_pass': True})
+    wj(os.path.join(meta, 'verify', 'P5_VERIFY.json'), {'all_pass': True})
+    wj(os.path.join(meta, 'verify', 'P2_VERIFY.json'), {'totals': {'gate_baseline_bytes': 21443}})
+    for fn in ('ontology.md', 'nodes.jsonl', 'edges.jsonl', 'graph.jsonld', 'stats.md', 'stats.json'):
+        with open(os.path.join(gdir, fn), 'w', encoding='utf-8', newline='\n') as f:
+            f.write('{}\n')
+    wj(os.path.join(meta, 'workflow_config.json'), {'budgets': {
+        'per_batch_llm_calls_max': 40, 'per_batch_llm_output_bytes_max': 60000, 'per_article_llm_output_bytes_max': 8192}})
+    entry = {'batch': 1, 'slug': 's1', 'llm_input_chars': 100, 'llm_output_chars': 500, 'llm_output_bytes': 900,
+             'llm_calls': 1, 'tool_calls': 2, 'wall_seconds': None, 'basis': 'proxy', 'spec_bytes': 600,
+             'reuse_spec_bytes': 300, 'budget_remaining': {'llm_calls': 39, 'llm_output_bytes': 59100}}
+    cl = os.path.join(meta, 'reuse_cost_log.jsonl')
+    with open(cl, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(json.dumps(entry, ensure_ascii=False) + '\n')
+
+    def rows():
+        r = run([PY, SCRIPTS / 'workflow_audit.py', '--root', root, '--no-run', '--json'])
+        res = first_json(r.stdout)
+        return len(res), {x['n']: x['status'] for x in res}
+
+    n1, st1 = rows()
+    checks = [n1 == 11, all(st1.get(k) == 'PASS' for k in (8, 9, 10, 11))]
+    # negatives: each new check must flip to ATTENTION
+    os.remove(os.path.join(dd, '_REUSE_INDEX.md'))
+    n2, st2 = rows()
+    checks.append(st2.get(8) == 'ATTENTION')
+    with open(os.path.join(dd, '_REUSE_INDEX.md'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('# index\n')
+    bad_rec = dict(rec, status='candidate')
+    wj(rp, bad_rec)
+    n3, st3 = rows()
+    checks.append(st3.get(9) == 'ATTENTION')
+    wj(rp, rec)
+    os.remove(os.path.join(gdir, 'stats.md'))
+    n4, st4 = rows()
+    checks.append(st4.get(10) == 'ATTENTION')
+    with open(os.path.join(gdir, 'stats.md'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('{}\n')
+    over = dict(entry, llm_output_bytes=999999)
+    with open(cl, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(json.dumps(over, ensure_ascii=False) + '\n')
+    n5, st5 = rows()
+    checks.append(st5.get(11) == 'ATTENTION')
+    return all(checks), '%d/%d checks' % (sum(bool(c) for c in checks), len(checks))
+
+
 # ---------------- E15 P2 dd_spec_v5 expand + build_report v4-compatible render
 def e15():
     root = build_dd_spec_vault()
@@ -723,6 +792,7 @@ case('E15', 'P2 dd_spec_v5 expand + render', e15)
 case('E16', 'P3 reuse layer roundtrip', e16)
 case('E17', 'P4 skill pipeline prepare/verify/finalize', e17)
 case('E18', 'P5 graph build + eval roundtrip', e18)
+case('E19', 'P6 11-item audit new checks 8-11', e19)
 
 passed = sum(1 for x in RESULTS if x['ok'])
 print('\nRESULT: %d/%d PASS' % (passed, len(RESULTS)))

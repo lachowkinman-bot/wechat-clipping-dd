@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Audit the seven long-term-operation loops of the clipping DD workflow.
+"""Audit the eleven long-term-operation loops of the clipping DD workflow.
 
 Checks (each must have a mechanism AND recent evidence, not just a file):
   1 new content      incremental triage --diff + fixture test
@@ -10,11 +10,16 @@ Checks (each must have a mechanism AND recent evidence, not just a file):
   5 periodic handoff handoff_gen.py --check + _HANDOFF.md auto block
   6 provenance/Evals dd_eval.py baseline + latest eval with 0 hard failures
   7 review-revision  _WORKFLOW_CHANGELOG.md revision within 31 days
+  8 reuse layer      reuse_eval.py 8/8 (or static index artifacts in --no-run) + _REUSE_INDEX.md
+  9 skill evidence   >=1 verified _skills/<name>/skill_record.json (gates+AB) + P4_VERIFY all_pass
+ 10 graph integrity  graph_eval.py 10/10 (or static graph files + P5_VERIFY in --no-run)
+ 11 token/cost       _meta/reuse_cost_log.jsonl entries with required fields within budgets + <= v4 baseline mean
 
 Writes _DD_Reports/_WORKFLOW_AUDIT.md and appends _work/workflow_review_history.jsonl.
 Exit: 0 all PASS, 1 any ATTENTION (strict: always 1 on ATTENTION), 2 error.
 """
 import argparse, datetime, hashlib, json, os, re, subprocess, sys
+from collections import defaultdict
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import dd_dir, dump_json, load_json, load_manifest, now, resolve_root
@@ -182,8 +187,125 @@ def main():
         "" if (last_rev and rev_age2 <= 31) else "超过 31 天未修订工作流",
         "在 _WORKFLOW_CHANGELOG.md 记录 findings → actions → before/after，并重跑 audit")
 
+    # 8 reuse layer completeness
+    reuse_eval_p = HERE / "reuse_eval.py"
+    reuse_ok = False
+    reuse_out = "not run"
+    if reuse_eval_p.exists() and not args.no_run:
+        rc, out = run([PY, str(reuse_eval_p), "--root", str(ROOT), "--json"], timeout=600)
+        try:
+            j = json.loads(out)
+            reuse_ok = rc == 0 and j.get("all_pass") is True
+            reuse_out = "rc=%d passed=%s/%s" % (rc, j.get("passed"), j.get("total"))
+        except Exception:
+            reuse_out = "rc=%d unparsable: %s" % (rc, out[:120])
+    else:
+        idx_md = (DD / "_REUSE_INDEX.md").exists()
+        idx_js = (DD / "_data" / "_reuse_index.json").exists()
+        reuse_ok = reuse_eval_p.exists() and idx_md and idx_js
+        reuse_out = "static script=%s index_md=%s index_json=%s" % (reuse_eval_p.exists(), idx_md, idx_js)
+    rec(8, "复用层完整性", reuse_ok, reuse_out,
+        "" if reuse_ok else "复用层评估未通过或缺索引产物",
+        "运行 `python scripts/reuse_prescreen.py --root <vault>` → reuse_build → reuse_index → reuse_eval")
+
+    # 9 skill artifact evidence
+    skills_dir = DD / "_skills"
+    verified = []
+    for rp in sorted(skills_dir.glob("*/skill_record.json")) if skills_dir.is_dir() else []:
+        r = load_json(rp) or {}
+        if r.get("status") != "verified":
+            continue
+        fp = (r.get("gates") or {}).get("final_package") or {}
+        gates_ok = bool((r.get("gates") or {}).get("pipeline_verify")) and all((fp.get(k) or {}).get("pass") is True for k in ("lint", "ground_check", "license_scan"))
+        ab = r.get("ab") or {}
+        ab_ok = ab.get("redundancy_warning") is False and (ab.get("relative_gain") or 0) >= 15
+        ground_out = str(r.get("grounding_location") or "").startswith("_DD_Reports/_skills/_evidence/")
+        if gates_ok and ab_ok and ground_out:
+            verified.append(r.get("name") or rp.parent.name)
+    p4v = load_json(DD / "_meta" / "verify" / "P4_VERIFY.json") or {}
+    skill_ok = len(verified) >= 1 and p4v.get("all_pass") is True
+    rec(9, "skill 产物证据（三闸门 + A/B + grounding 包外）", skill_ok,
+        "verified=%s; P4_VERIFY all_pass=%s" % (verified, p4v.get("all_pass")),
+        "" if skill_ok else "无 verified skill 或 P4 验证未通过",
+        "运行 `skill_pipeline.py verify/finalize` 并保存 `P4_VERIFY.json`")
+
+    # 10 graph integrity
+    graph_eval_p = HERE / "graph_eval.py"
+    g_missing = [f for f in ("ontology.md", "nodes.jsonl", "edges.jsonl", "graph.jsonld", "stats.md") if not (DD / "_graph" / f).exists()]
+    graph_ok = False
+    graph_out = "not run"
+    if graph_eval_p.exists() and not args.no_run:
+        rc, out = run([PY, str(graph_eval_p), "--root", str(ROOT), "--json"], timeout=600)
+        try:
+            j = json.loads(out)
+            graph_ok = rc == 0 and j.get("all_pass") is True
+            graph_out = "rc=%d passed=%s/%s" % (rc, j.get("passed"), j.get("total"))
+        except Exception:
+            graph_out = "rc=%d unparsable: %s" % (rc, out[:120])
+    else:
+        p5v = load_json(DD / "_meta" / "verify" / "P5_VERIFY.json") or {}
+        graph_ok = graph_eval_p.exists() and not g_missing and p5v.get("all_pass") is True
+        graph_out = "static script=%s missing=%s P5_VERIFY=%s" % (graph_eval_p.exists(), g_missing, p5v.get("all_pass"))
+    rec(10, "图谱完整性", graph_ok, graph_out,
+        "" if graph_ok else "图谱评估未通过或缺图谱产物/P5 验证",
+        "运行 `python scripts/graph_build.py --root <vault>` → graph_eval")
+
+    # 11 token/cost regression
+    cfg = load_json(DD / "_meta" / "workflow_config.json") or {}
+    budgets = cfg.get("budgets") or {}
+    max_bytes = int(budgets.get("per_batch_llm_output_bytes_max") or 60000)
+    max_calls = int(budgets.get("per_batch_llm_calls_max") or 40)
+    max_per = int(budgets.get("per_article_llm_output_bytes_max") or 8192)
+    cost_p = DD / "_meta" / "reuse_cost_log.jsonl"
+    entries = []
+    if cost_p.exists():
+        for line in cost_p.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line:
+                try:
+                    entries.append(json.loads(line))
+                except Exception:
+                    entries.append({"_bad": True})
+    issues = []
+    groups = defaultdict(list)
+    for e in entries:
+        for k in ("batch", "slug", "llm_input_chars", "llm_output_chars", "llm_calls", "tool_calls", "basis", "budget_remaining"):
+            if k not in e:
+                issues.append("missing:" + k)
+        groups[e.get("batch")].append(e)
+    batch_rows = []
+    for b, es in groups.items():
+        ob = 0
+        for e in es:
+            v = e.get("llm_output_bytes")
+            if v is None:
+                v = int(e.get("spec_bytes") or 0) + int(e.get("reuse_spec_bytes") or 0)
+            ob += int(v or 0)
+            if e.get("spec_bytes") and int(e["spec_bytes"]) > max_per:
+                issues.append("batch%s:spec=%s>%d" % (b, e["spec_bytes"], max_per))
+        calls = sum(int(e.get("llm_calls") or 0) for e in es)
+        if ob > max_bytes:
+            issues.append("batch%s:output=%d>%d" % (b, ob, max_bytes))
+        if calls > max_calls:
+            issues.append("batch%s:calls=%d>%d" % (b, calls, max_calls))
+        batch_rows.append("%s:%dB/%dcalls" % (b, ob, calls))
+    p2v = load_json(DD / "_meta" / "verify" / "P2_VERIFY.json") or {}
+    baseline_mean = (p2v.get("totals") or {}).get("gate_baseline_bytes")
+    mean_per = None
+    if entries:
+        total_b = sum(int(e.get("llm_output_bytes") or (int(e.get("spec_bytes") or 0) + int(e.get("reuse_spec_bytes") or 0))) for e in entries)
+        mean_per = round(total_b / len(entries), 1)
+        if baseline_mean and mean_per > float(baseline_mean):
+            issues.append("mean=%s>baseline=%s" % (mean_per, baseline_mean))
+    cost_ok = bool(entries) and not issues
+    rec(11, "Token / 成本回归（预算与基线）", cost_ok,
+        "entries=%d batches=%s mean_bytes/article=%s baseline=%s budgets=%dB/%dcalls; issues=%s" % (
+            len(entries), ",".join(batch_rows) or "-", mean_per, baseline_mean, max_bytes, max_calls, issues[:4]),
+        "" if cost_ok else "成本账本缺失/字段缺失/超预算或高于基线",
+        "在 `_meta/reuse_cost_log.jsonl` 按批记录 proxy 成本并保持每批 ≤ 预算")
+
     passed = sum(1 for r in results if r["status"] == "PASS")
-    L = ["# 尽调工作流七项闭环审计", "",
+    L = ["# 尽调工作流十一项闭环审计", "",
          "- 生成时间：`%s`" % now(), "- 范围：`%s`（排除 X）" % ROOT,
          "- 结论：**%d/%d PASS**%s" % (passed, len(results), "" if passed == len(results) else "（存在 ATTENTION，阻断“工作流健康”声明）"), "",
          "| # | 能力 | 状态 | 证据 | 发现 | 动作 |", "|---|---|---|---|---|---|"]

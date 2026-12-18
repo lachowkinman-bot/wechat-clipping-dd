@@ -4,6 +4,8 @@
 
 Every step is run for real; a failing step is reported and makes the script exit 1.
 The checkpoint can be skipped while a batch is still in progress.
+P6 extends the close with incremental reuse/graph refresh (reuse_prescreen -> reuse_build ->
+reuse_index -> graph_build -> graph_eval) when the scripts and manifest are present.
 
 Usage: python batch_close.py --root <vault> [--no-checkpoint] [--quiet]
 """
@@ -48,6 +50,18 @@ def main():
             print("[SKIP] checkpoint: %s not found" % pipeline)
     rcs["review"] = run("periodic review", [PY, HERE / "periodic_review.py", "--root", root, "--quiet"], args.quiet)
     rcs["eval"] = run("dd eval", [PY, HERE / "dd_eval.py", "--root", root, "--quiet"], args.quiet)
+    # P6: incremental reuse + graph refresh before handoff/audit (best-effort; skipped if not installed in this vault)
+    for name, script, extra in (
+            ("reuse prescreen", "reuse_prescreen.py", ["--root", root, "--json"]),
+            ("reuse build", "reuse_build.py", ["--root", root, "--json"]),
+            ("reuse index", "reuse_index.py", ["--root", root, "--json"]),
+            ("graph build", "graph_build.py", ["--root", root, "--json"]),
+            ("graph eval", "graph_eval.py", ["--root", root, "--json"])):
+        sp = HERE / script
+        if sp.exists() and (dd_dir(root) / "_manifest.json").exists():
+            rcs[name] = run(name, [PY, sp] + extra, args.quiet)
+        else:
+            print("[SKIP] %s: %s not found" % (name, sp))
     rcs["handoff"] = run("handoff write", [PY, HERE / "handoff_gen.py", "--root", root, "--write"], args.quiet)
     rcs["audit"] = run("workflow audit", [PY, HERE / "workflow_audit.py", "--root", root], args.quiet)
     bad = {k: v for k, v in rcs.items() if v != 0}

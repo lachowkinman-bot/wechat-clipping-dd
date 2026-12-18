@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0 - 2026-12-18
+
+Final v5 reuse-intelligence release (P0–P6, G0–G5 passed; evals 19/19):
+
+- P6: `workflow_audit.py` expanded to **11 checks** (+ reuse layer completeness `reuse_eval 8/8`, skill artifact evidence `skill_record + P4_VERIFY`, graph integrity `graph_eval 10/10`, token/cost regression vs budgets & v4 baseline mean); `batch_close.py` wires incremental reuse/graph refresh (reuse_prescreen → reuse_build → reuse_index → graph_build → graph_eval) into the close before handoff/audit; E7 updated to 11 rows; **E19** added (checks 8–11 positive + 4 negatives); evals **19/19 PASS**; real audit **11/11 PASS**.
+- P5: `graph_build.py` / `graph_eval.py` (10 checks) + E18; `_graph/` 4018 nodes / 3595 edges / 0 dangling / 100% provenance / 886 coverage / 47 cross-article complements (Muse Ember 1.1 adjudication) + `DERIVES_SKILL` edge; H3 Hy4 flash 19/20 (95%, HIL post-hoc pending).
+- P4: `skill_pipeline.py` (prepare/verify/finalize around longform-to-skill v1.4.7) + E17; verified skill `_skills/hermes-agent-full-setup/` (3 gates exit 0; A/B assertion 90% vs 25%; blind win 100%, gain 46.3%, no redundancy warning; grounding/source outside package; NOTICE + vendor lock).
+- P3: `reuse_prescreen.py` / `reuse_build.py` / `reuse_index.py` / `reuse_eval.py` (8 checks) + E16; 886 unique cards (14 full + 872 stubs); batch 46 live pilot 5/5 gate PASS.
+- P2: dd_spec_v5 sandbox replay 5/5, mean 8,097 B (-62.24% vs 21,443 B gate baseline), parity hard-consistent 5/5; E15.
+- Post-hoc follow-ups (REV-019): H1/H2/H3 recorded as third-party interim reviews (`human_in_loop_required=true`); real Human-in-the-loop post-hoc review and `manual_review_status` remain pending; git push not performed.
+
 ## 0.2.0-beta.4 - 2026-12-18
 
 - P5 knowledge graph layer complete (G5 passed):
