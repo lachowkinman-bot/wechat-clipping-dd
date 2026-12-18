@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0-alpha.5 - 2026-12-18
+
+- `goal_verify.py` GV-06 corrected: only deployable scripts (those with a same-name skill script) must be byte-identical; frozen v4 historical files in `_tools` (`make_b*_specs.py` + legacy helpers) are explicitly exempt and counted separately.
+- Restored the 38 historical spec generators and 11 legacy helper scripts to `_tools` unchanged (they are v4 evidence, not deployable scripts); E14 unchanged.
+
 ## 0.2.0-alpha.4 - 2026-12-18
 
 - M0 preflight (plan v0.2.2, REV-012): Goal state machine + baseline generations + goal verifier.
