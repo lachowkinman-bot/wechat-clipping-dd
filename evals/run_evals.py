@@ -149,6 +149,8 @@ def e6():
     run([PY, hg, '--root', root, '--write'])
     t2 = open(os.path.join(root, '_DD_Reports', '_HANDOFF.md'), encoding='utf-8').read()
     ok = r1.returncode == 0 and r2.returncode == 0 and t1 == t2 and 'snapshot_id' in t1 and '人工签核' in t1
+    # the auto block must not point at a stale per-batch prep script (drift trap)
+    ok = ok and ('_prep.py' not in t1) and ('_work/b' not in t1.split('下一动作')[-1])
     return ok, 'write=%d check=%d stable=%s' % (r1.returncode, r2.returncode, t1 == t2)
 
 

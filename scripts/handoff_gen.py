@@ -64,7 +64,7 @@ def build_block(root):
     lines.append("> - 人工签核：**pending**（自动任务不替代人工签核；不得伪造 reviewer/approved）。")
     lines.append("> - 待办/未决：见 `_REVIEW.md` §5 与 `_WORKFLOW_AUDIT.md`；连续两次同一待办升级为阻断项。")
     lines.append("> - 下一批（5 篇）：%s" % "；".join("`%s`" % s for s in nextb))
-    lines.append("> - 下一动作：`python _DD_Reports/_work/b40_prep.py > _DD_Reports/_work/next_prep.out` → 逐篇 prepare/probe/extract/seed → spec → build_report → gate → note → `batch_close.py`。")
+    lines.append("> - 下一动作：以 `_DD_Reports/_meta/phase_status.json` 与 `_HANDOFF.md` §5 为准；先 `python _DD_Reports/_tools/dd_pipeline.py status` 核对，再按 §5 续跑（不要运行旧批次脚本）。")
     lines.append(END)
     return "\n".join(lines)
 

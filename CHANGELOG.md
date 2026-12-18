@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0-alpha.2 - 2026-12-18
+
+- `handoff_gen.py`: the auto handoff block no longer points at a stale per-batch prep script (`b40_prep.py`); it now defers to `_meta/phase_status.json` and `_HANDOFF.md` §5.
+- `evals/run_evals.py` E6: regress the drift trap (auto block must not reference `_prep.py` or a `_work/b` next action).
+
 ## 0.2.0-alpha.1 - 2026-12-18
 
 - v5 reuse layer P0: v4 baseline snapshot + three draft schemas + schema validator.
