@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0-beta.2 - 2026-12-18
+
+- P3 reuse asset layer complete (G3 passed; 886 unique articles: 14 full cards + 872 rule stubs):
+- `scripts/reuse_prescreen.py`: zero-token prescreen (deterministic local text/manifest signals; calibrated thresholds high 0.85 / medium 0.75 per REV-018) → `_reuse/_prescreen.jsonl` + `_data/_reuse_prescreen.json`.
+- `scripts/reuse_build.py`: render `_reuse/<slug>.md` (first line five fields + blocks A-F) and `_data/<slug>.reuse.json` from `_reuse/_specs/<slug>.json` (reuse_spec_v5) or rule stub (`reuse_stub_v1`).
+- `scripts/reuse_index.py`: `_REUSE_INDEX.md` + `_data/_reuse_index.json` (recomputable rows/counts).
+- `scripts/reuse_eval.py`: 8 hard checks (coverage, schema/assets/license evidence, md blocks, done high/medium backfill, b46 live pilot full, X zero, index recomputable, prescreen coverage).
+- `references/reuse-policy.md`; `tests/fixtures.py` `build_reuse_vault()`; `evals/run_evals.py` E16 reuse roundtrip + negative license test (16/16 PASS).
+- Verification policy REV-019: Goal-phase H1/H2/H3 spot checks use third-party models (hy4-flash/Muse Ember 1.1/SubQ Savant 1.4 Free/Iceman Contributor Free) as interim evidence with `human_in_loop_required=true`; HIL post-hoc review & manual_review_status pending.
+- Batch 46 live pilot 5/5: dd_spec_v5 + reuse_spec_v5, gate PASS, full reuse cards; H1 third-party review 10/10 pass.
+
 ## 0.2.0-beta.1 - 2026-12-18
 
 - P2 / G2 sealed: P2 sandbox replay PASS (10/10 machine checks; dd_spec mean 8,097 B, -62.24% vs 21,443 B baseline; sandbox gate 5/5 PASS; dd_eval hard_failed=0) and human confirmation of parity soft diffs recorded (`_meta/verify/P2_VERIFY.json`, `P2_PARITY_DIFF.md`). No code change in this release; version marks G2 passed.

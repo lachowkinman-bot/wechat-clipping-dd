@@ -11,7 +11,7 @@ sys.path.insert(0, str(SCRIPTS))
 sys.path.insert(0, str(SKILL / 'tests'))
 from common import canon_url, clean_body                     # noqa: E402
 from fixtures import (build_baseline_vault, build_dd_spec_vault, build_dedup_vault, build_goal_vault,  # noqa: E402
-                      build_pack_vault, build_plan_vault, build_triage_vault, fresh, write_clip)
+                      build_pack_vault, build_plan_vault, build_reuse_vault, build_triage_vault, fresh, write_clip)
 from dd_eval import recompute_metrics                         # noqa: E402
 from schema_samples import (invalid_cases, valid_dd_spec, valid_graph_edge,  # noqa: E402
                             valid_graph_node, valid_reuse_spec)
@@ -496,6 +496,56 @@ def e14():
     return all(checks), '%d/%d checks' % (sum(bool(c) for c in checks), len(checks))
 
 
+# ---------------- E16 reuse layer roundtrip: prescreen -> build -> index -> eval (+negative)
+def e16():
+    root = build_reuse_vault()
+    dd = os.path.join(root, '_DD_Reports')
+    ps = run([PY, SCRIPTS / 'reuse_prescreen.py', '--root', root, '--json'])
+    pre = json.load(open(os.path.join(dd, '_data', '_reuse_prescreen.json'), encoding='utf-8'))
+    grades = {x['slug']: x['grade'] for x in pre['items']}
+    rb = run([PY, SCRIPTS / 'reuse_build.py', '--root', root, '--json'])
+    checks = [ps.returncode == 0, rb.returncode == 0, grades.get('high') == 'high', grades.get('low') == 'low',
+              grades.get('med') == 'medium']
+    man = json.load(open(os.path.join(dd, '_manifest.json'), encoding='utf-8'))
+    sha_high = next(i for i in man['items'] if i['slug'] == 'high')['sha256']
+    spec = valid_reuse_spec()
+    spec['slug'] = 'high'
+    spec['source_sha'] = sha_high
+    spec['grade'] = 'high'
+    spec['assets'][0]['source_refs'] = ['L1-L3']
+    spec['graph'] = {'entities': spec['graph']['entities'], 'relations': []}
+    sp = os.path.join(dd, '_reuse', '_specs', 'high.json')
+    with open(sp, 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(spec, f, ensure_ascii=False)
+    rb2 = run([PY, SCRIPTS / 'reuse_build.py', '--root', root, '--json'])
+    ri = run([PY, SCRIPTS / 'reuse_index.py', '--root', root, '--json'])
+    re_ = run([PY, SCRIPTS / 'reuse_eval.py', '--root', root, '--json'])
+    try:
+        ev = json.loads(re_.stdout)
+    except Exception:
+        ev = {}
+    checks += [rb2.returncode == 0 and '"full": 1' in (rb2.stdout or ''), ri.returncode == 0,
+               re_.returncode == 0 and ev.get('all_pass') is True,
+               os.path.exists(os.path.join(dd, '_REUSE_INDEX.md')),
+               os.path.exists(os.path.join(dd, '_reuse', 'high.md'))]
+    # negative: direct_commercial_ok without spdx/license_evidence_url must fail RE-03
+    bad = json.loads(json.dumps(spec))
+    bad['assets'][0]['rights'] = {'rights_class': 'direct_commercial_ok', 'obligations': ['x']}
+    with open(sp, 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(bad, f, ensure_ascii=False)
+    run([PY, SCRIPTS / 'reuse_build.py', '--root', root, '--json'])
+    rn = run([PY, SCRIPTS / 'reuse_eval.py', '--root', root, '--json'])
+    try:
+        evn = json.loads(rn.stdout)
+    except Exception:
+        evn = {}
+    checks.append(rn.returncode == 1 and any(c['id'] == 'RE-03' and not c['ok'] for c in evn.get('checks', [])))
+    with open(sp, 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(spec, f, ensure_ascii=False)
+    run([PY, SCRIPTS / 'reuse_build.py', '--root', root, '--json'])
+    return all(checks), '%d/%d checks' % (sum(bool(c) for c in checks), len(checks))
+
+
 # ---------------- E15 P2 dd_spec_v5 expand + build_report v4-compatible render
 def e15():
     root = build_dd_spec_vault()
@@ -552,6 +602,7 @@ case('E12', 'P1 evidence_registry + spec_lint', e12)
 case('E13', 'plan consistency gate', e13)
 case('E14', 'goal_verify DoD checker', e14)
 case('E15', 'P2 dd_spec_v5 expand + render', e15)
+case('E16', 'P3 reuse layer roundtrip', e16)
 
 passed = sum(1 for x in RESULTS if x['ok'])
 print('\nRESULT: %d/%d PASS' % (passed, len(RESULTS)))

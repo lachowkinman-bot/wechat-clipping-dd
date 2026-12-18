@@ -397,6 +397,50 @@ def build_dd_spec_vault():
     return root
 
 
+def build_reuse_vault():
+    """Fixture vault for E16: reuse_prescreen -> reuse_build -> reuse_index -> reuse_eval roundtrip."""
+    root = fresh('reuse')
+    dd = os.path.join(root, '_DD_Reports')
+    meta = os.path.join(dd, '_meta')
+    for d in (os.path.join(dd, '_reuse', '_specs'), os.path.join(dd, '_data'), meta):
+        os.makedirs(d, exist_ok=True)
+    big = ('这是一篇方法论文：步骤、框架、清单、模板、prompt、提示词、决策规则、SOP、工作流、指南、系统、架构。\n'
+           '```python\nprint(1)\n```\n## 一\n## 二\n## 三\n## 四\n'
+           '| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n| 5 | 6 |\n' + ('数字 123% 方法 流程 模型 案例。' * 40))
+    short = '一条简短资讯，提到一些数字 12 和日期。'
+    p1 = write_clip(root, 'Inbox/high.md', 'High article', 'https://example.com/high', big)
+    p2 = write_clip(root, 'Inbox/low.md', 'Low article', 'https://example.com/low', short)
+    p3 = write_clip(root, 'Inbox/med.md', 'Pending med', 'https://example.com/med', '方法与流程、步骤、清单、模板、案例、框架、系统、模型。' * 10)
+    items = [
+        {'slug': 'high', 'path': 'Inbox\\high.md', 'dir': 'Inbox', 'status': 'done', 'dd_version': 'v4',
+         'title': 'High article', 'sha256': sha(p1), 'bytes': os.path.getsize(p1), 'mtime': '2026-12-15',
+         'body_chars': len(big), 'links': ['https://github.com/example/repo', 'https://arxiv.org/abs/1234.5678']},
+        {'slug': 'low', 'path': 'Inbox\\low.md', 'dir': 'Inbox', 'status': 'done', 'dd_version': 'v4',
+         'title': 'Low article', 'sha256': sha(p2), 'bytes': os.path.getsize(p2), 'mtime': '2026-12-15',
+         'body_chars': len(short), 'links': []},
+        {'slug': 'med', 'path': 'Inbox\\med.md', 'dir': 'Inbox', 'status': 'pending', 'dd_version': '',
+         'title': 'Pending med', 'sha256': sha(p3), 'bytes': os.path.getsize(p3), 'mtime': '2026-12-15',
+         'body_chars': 100, 'links': []},
+    ]
+    man = {'schema': 4, 'dd_version': 'v4', 'generated_at': '2026-12-18T00:00:00+08:00', 'root': root,
+           'allowed_dirs': ['Inbox', 'MTF', 'OverseasRules', 'ZIXUN'], 'excluded_dirs': ['X'],
+           'batch_size': 5, 'counts': {'pending': 1, 'done': 2, 'skipped': 0, 'processing': 0, 'blocked': 0, 'total': 3},
+           'remaining': 1, 'items': items}
+    with open(os.path.join(dd, '_manifest.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(man, f, ensure_ascii=False)
+    with open(os.path.join(dd, '_state.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump({'updated_at': '2026-12-18T00:00:00+08:00', 'counts': man['counts'], 'remaining': 1,
+                   'batches_completed': 0, 'next_batch': []}, f)
+    cfg = {'schema': 'dd_workflow_config_v1', 'reuse_backfill_rule': {
+        'scope': 'unique source articles', 'potential_thresholds': {'medium': 0.2, 'high': 0.5}}}
+    with open(os.path.join(meta, 'workflow_config.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(cfg, f)
+    for s in ('high', 'low', 'med'):
+        with open(os.path.join(dd, '_data', s + '.json'), 'w', encoding='utf-8', newline='\n') as f:
+            json.dump({'slug': s, 'axes': {'facts': 'yellow', 'evidence': 'yellow', 'intent': 'green'}, 'overall': 'yellow'}, f)
+    return root
+
+
 def build_goal_vault():
     """Completed static state for goal_verify (E14): all phases/gates/verify/artifacts/version present."""
     root = fresh('goal')
