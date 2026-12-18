@@ -739,10 +739,10 @@ def e20():
     dd = os.path.join(root, '_DD_Reports')
     ev = os.path.join(dd, '_evals')
     r1 = run([PY, SCRIPTS / 'dd_eval.py', '--root', root, '--json'])
-    files1 = sorted(f for f in os.listdir(ev) if f != 'baseline.json') if os.path.isdir(ev) else []
+    files1 = sorted(f for f in os.listdir(ev) if f.endswith('.json') and f != 'baseline.json') if os.path.isdir(ev) else []
     g1 = json.load(open(os.path.join(ev, files1[-1]), encoding='utf-8')).get('generated_at') if files1 else None
     r2 = run([PY, SCRIPTS / 'dd_eval.py', '--root', root, '--json'])
-    files2 = sorted(f for f in os.listdir(ev) if f != 'baseline.json') if os.path.isdir(ev) else []
+    files2 = sorted(f for f in os.listdir(ev) if f.endswith('.json') and f != 'baseline.json') if os.path.isdir(ev) else []
     g2 = json.load(open(os.path.join(ev, files2[-1]), encoding='utf-8')).get('generated_at') if files2 else None
     checks = [len(files1) == 1, files1 == files2, g1 is not None and g1 == g2, r1.returncode == r2.returncode,
               os.path.exists(os.path.join(ev, 'baseline.json'))]
