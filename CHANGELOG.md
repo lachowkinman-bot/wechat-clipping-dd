@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0-alpha.6 - 2026-12-18
+
+- P2 compact DD (dd_spec_v5) implementation and render compatibility:
+- `scripts/build_report.py`: `_evidence_record` now renders `basis=v4_evidence_ledger` registry entries as an explicit "v4 归档账本引用（本次回放未重访）" note (no fake HTTP status); other entries unchanged.
+- `tests/fixtures.py`: `build_dd_spec_vault()` mini-vault for dd_spec render tests.
+- `evals/run_evals.py`: E15 P2 dd_spec_v5 expand + build_report render (11 checks: 7 sections, evidence expansion, metrics recompute, axis mapping, generated channel/account/coverage rows, no false COVERAGE_WARNING, no X). Suite now 15/15 PASS.
+- `references/dd-spec-prompt.md`: dd_spec_v5 prompt template (restricted JSON contract, evidence_refs rules, blocked binding, byte/semantic floors, selfcheck).
+- Workflow-side P2 artifacts (not skill scripts): `_meta/P2_DESIGN.md`, `_meta/tools/p2_replay.py`, `_meta/verify/P2_VERIFY.json`, `_meta/verify/P2_PARITY_DIFF.md`, golden specs `_meta/verify/p2_specs/` + `_meta/golden/`; G2 awaiting human confirmation of soft diffs.
+
 ## 0.2.0-alpha.5 - 2026-12-18
 
 - `goal_verify.py` GV-06 corrected: only deployable scripts (those with a same-name skill script) must be byte-identical; frozen v4 historical files in `_tools` (`make_b*_specs.py` + legacy helpers) are explicitly exempt and counted separately.

@@ -326,6 +326,77 @@ def build_plan_vault():
     return root
 
 
+def build_dd_spec_vault():
+    """Fixture vault for E15: compact dd_spec_v5 -> build_report expand_v5 render compatibility."""
+    root = fresh('ddspec')
+    dd = os.path.join(root, '_DD_Reports')
+    work = os.path.join(dd, '_work')
+    for d in (work, os.path.join(dd, '_data'), os.path.join(dd, '_attempts'), os.path.join(dd, '_evals')):
+        os.makedirs(d, exist_ok=True)
+    e1 = 'https://example.com/e1'
+    e2 = 'https://example.org/e2'
+    body = '# 标题\n\n第一段带一个数字 75%。\n'
+    p = write_clip(root, 'Inbox/ddspec.md', '测试文章', e1, body, '2026-12-15')
+    write_clip(root, os.path.join('X', 'XSECRET.md'), 'XSECRET', 'https://x.com/secret', 'XSECRET body ' * 10)
+    fm = {'title': '测试文章', 'source-url': e1, 'author': '作者甲', 'site': '示例站',
+          'published-date': '2026-08-21', 'clipped-on': '2026-12-15', 'tags': ['article']}
+    item = {'slug': 'ddspec', 'path': 'Inbox\\ddspec.md', 'dir': 'Inbox', 'status': 'processing',
+            'title': '测试文章', 'bytes': os.path.getsize(p), 'mtime': '2026-12-15 10:00:00',
+            'body_chars': len(body), 'images': 0, 'links': [e1, e2], 'link_count': 2,
+            'frontmatter': fm, 'sha256': sha(p), 'dd_version': ''}
+    counts = {'pending': 0, 'processing': 1, 'done': 0, 'skipped': 0, 'blocked': 0, 'total': 1, 'pending_articles': 0}
+    man = {'schema': 4, 'dd_version': 'v4', 'generated_at': '2026-12-18T00:00:00+08:00', 'root': root,
+           'allowed_dirs': ['Inbox', 'MTF', 'OverseasRules', 'ZIXUN'], 'excluded_dirs': ['X'],
+           'batch_size': 5, 'counts': counts, 'remaining': 0, 'items': [item]}
+    with open(os.path.join(dd, '_manifest.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(man, f, ensure_ascii=False, indent=1)
+    with open(os.path.join(dd, '_state.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump({'updated_at': '2026-12-18T00:00:00+08:00', 'dd_version': 'v4', 'counts': counts,
+                   'remaining': 0, 'batches_completed': 0, 'last_batch': [], 'next_batch': [],
+                   'blocked_slugs': []}, f, ensure_ascii=False)
+    probe = {'slug': 'ddspec', 'results': [
+        {'url': e1, 'status': 'ok', 'http': 200, 'accessed_at': '2026-12-15T10:00:00+08:00',
+         'title': '测试原文', 'bytes': 100, 'final': e1, 'basis': 'live', 'cache': None,
+         'wayback': {'status': 'ok', 'snapshots': 0, 'first': None, 'last': None}},
+        {'url': e2, 'status': 'ok', 'http': 200, 'accessed_at': '2026-12-15T10:00:00+08:00',
+         'title': '外部来源', 'bytes': 50, 'final': e2, 'basis': 'live', 'cache': None,
+         'wayback': {'status': 'ok', 'snapshots': 0, 'first': None, 'last': None}},
+    ]}
+    with open(os.path.join(work, 'ddspec.probe.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(probe, f, ensure_ascii=False)
+    src = {'slug': 'ddspec', 'url': e1, 'final_url': e1, 'fetched_at': '2026-12-15T10:00:00+08:00',
+           'http': 200, 'parse_ok': True, 'title': '测试文章', 'account': '测试号', 'author': '作者甲',
+           'published': '2026-08-21', 'text': body, 'text_chars': len(body), 'images': 0}
+    with open(os.path.join(work, 'ddspec.source.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(src, f, ensure_ascii=False)
+    reg = {'schema': 'evidence_registry_v1', 'slug': 'ddspec', 'entries': [
+        {'evidence_id': 'EV-0001', 'url': e1, 'final_url': e1, 'host': 'example.com', 'class': 'wechat',
+         'status': 'ok', 'http': 200, 'title': '测试原文', 'bytes': 100, 'accessed_at': '2026-12-15T10:00:00+08:00',
+         'cache': None, 'basis': 'live', 'usable': True, 'blocked': False, 'first_seen': 'probe',
+         'evidence_kind': 'primary_page', 'level': 'primary', 'wayback': {'snapshots': 0, 'first': None, 'last': None}},
+        {'evidence_id': 'EV-0002', 'url': e2, 'final_url': e2, 'host': 'example.org', 'class': 'official',
+         'status': 'ok', 'http': 200, 'title': '外部来源', 'bytes': 50, 'accessed_at': '2026-12-15T10:00:00+08:00',
+         'cache': None, 'basis': 'live', 'usable': True, 'blocked': False, 'first_seen': 'probe',
+         'evidence_kind': 'external_link', 'level': 'secondary', 'wayback': {'snapshots': 0, 'first': None, 'last': None}},
+    ], 'summary': {'total': 2, 'ok': 2, 'with_wayback_snapshot': 0, 'statuses': {'ok': 2}}}
+    with open(os.path.join(work, 'ddspec.evidence.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(reg, f, ensure_ascii=False)
+    data = {'schema': 4, 'slug': 'ddspec', 'path': 'Inbox\\ddspec.md', 'sha256': item['sha256'],
+            'dd_version': 'v4', 'as_of': '2026-12-18T00:00:00+08:00', 'degraded_level': 'A',
+            'frontmatter': fm,
+            'subject': {'title': '测试文章', 'account': '测试号', 'author': '作者甲', 'published': '2026-08-21',
+                        'source_url': e1, 'platform': 'wechat', 'identified_from': ['frontmatter', 'wechat_original_html'],
+                        'account_verified': True, 'author_verified': True, 'verification_note': ''},
+            'axes': {'facts': 'yellow', 'evidence': 'yellow', 'intent': 'yellow'}, 'overall': 'yellow',
+            'claims': [], 'channels': {}, 'links': [], 'recompute': [], 'blocked_items': [], 'fp_events': [],
+            'second_pass_required': False, 'second_pass': None, 'metrics': {}, 'coverage_warning': False}
+    with open(os.path.join(dd, '_data', 'ddspec.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(data, f, ensure_ascii=False)
+    with open(os.path.join(dd, '_attempts', 'ddspec.log'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('[fixture] SEED\n')
+    return root
+
+
 def build_goal_vault():
     """Completed static state for goal_verify (E14): all phases/gates/verify/artifacts/version present."""
     root = fresh('goal')

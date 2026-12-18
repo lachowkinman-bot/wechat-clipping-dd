@@ -33,6 +33,14 @@ V5_SCHEMA = 'dd_spec_v5'
 def _evidence_record(eid, e):
     """Registry entry -> v4 evidence entry {url, source, level, accessed, note}."""
     kind = e.get('evidence_kind') or 'external_link'
+    if e.get('basis') == 'v4_evidence_ledger':
+        return {
+            'url': e.get('url'),
+            'source': (e.get('title') or e.get('host') or eid)[:120],
+            'level': e.get('level') or 'secondary',
+            'accessed': (e.get('accessed_at') or '')[:10],
+            'note': 'v4 归档账本引用（basis=v4_evidence_ledger；本次回放未重访）',
+        }
     if e.get('level'):
         level = e['level']
     elif kind == 'primary_page':

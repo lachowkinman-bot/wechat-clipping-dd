@@ -10,8 +10,8 @@ SCRIPTS = SKILL / 'scripts'
 sys.path.insert(0, str(SCRIPTS))
 sys.path.insert(0, str(SKILL / 'tests'))
 from common import canon_url, clean_body                     # noqa: E402
-from fixtures import (build_baseline_vault, build_dedup_vault, build_goal_vault, build_pack_vault,  # noqa: E402
-                      build_plan_vault, build_triage_vault, fresh, write_clip)
+from fixtures import (build_baseline_vault, build_dd_spec_vault, build_dedup_vault, build_goal_vault,  # noqa: E402
+                      build_pack_vault, build_plan_vault, build_triage_vault, fresh, write_clip)
 from dd_eval import recompute_metrics                         # noqa: E402
 from schema_samples import (invalid_cases, valid_dd_spec, valid_graph_edge,  # noqa: E402
                             valid_graph_node, valid_reuse_spec)
@@ -496,6 +496,47 @@ def e14():
     return all(checks), '%d/%d checks' % (sum(bool(c) for c in checks), len(checks))
 
 
+# ---------------- E15 P2 dd_spec_v5 expand + build_report v4-compatible render
+def e15():
+    root = build_dd_spec_vault()
+    work = os.path.join(root, '_DD_Reports', '_work')
+    man = json.load(open(os.path.join(root, '_DD_Reports', '_manifest.json'), encoding='utf-8'))
+    sha_ddspec = man['items'][0]['sha256']
+    spec = valid_dd_spec()
+    spec['slug'] = 'ddspec'
+    spec['source_sha'] = sha_ddspec
+    spec['claims'][0]['evidence_refs'] = ['EV-0001', 'EV-0002']
+    sp = os.path.join(work, 'spec_ddspec.json')
+    with open(sp, 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(spec, f, ensure_ascii=False)
+    r = run([PY, SCRIPTS / 'spec_lint.py', sp, '--root', root, '--json'])
+    r2 = run([PY, SCRIPTS / 'build_report.py', sp], env=dict(ENV, DD_ROOT=root), cwd=root)
+    rp = os.path.join(root, '_DD_Reports', 'ddspec.dd.md')
+    dp = os.path.join(root, '_DD_Reports', '_data', 'ddspec.json')
+    checks = [r.returncode == 0 and r2.returncode == 0 and os.path.exists(rp) and os.path.exists(dp)]
+    if not checks[0]:
+        return False, 'lint=%d build=%d %s' % (r.returncode, r2.returncode, (r2.stdout + r2.stderr)[-200:])
+    report = open(rp, encoding='utf-8').read()
+    data = json.load(open(dp, encoding='utf-8'))
+    sections = ['# 1. 执行摘要', '# 2. 归档与覆盖状态', '# 3. 声明级裁决表', '# 4. 交叉验证矩阵',
+                '# 5. 账号与传播评估', '# 6. 待补证清单', '# 7. 自检评分']
+    recomp = recompute_metrics(data)
+    ev = (data.get('claims') or [{}])[0].get('evidence') or []
+    checks += [
+        all(s in report for s in sections),
+        [e.get('url') for e in ev] == ['https://example.com/e1', 'https://example.org/e2'],
+        all(e.get('source') and e.get('level') for e in ev),
+        all(data['metrics'].get(k) == v for k, v in recomp.items() if k in data['metrics']),
+        data['metrics'].get('checkable') == recomp.get('checkable'),
+        (data.get('claims') or [{}])[0].get('axis') == 'y',
+        data.get('overall') == 'yellow',
+        '微信/原文' in report and '测试号' in report and '`title`' in report,
+        not report.lstrip().startswith('# COVERAGE_WARNING'),
+        'XSECRET' not in report and 'XSECRET' not in json.dumps(data, ensure_ascii=False),
+    ]
+    return all(checks), '%d/%d checks' % (sum(bool(c) for c in checks), len(checks))
+
+
 case('E1', 'canonical URL', e1)
 case('E2', 'body similarity', e2)
 case('E3', 'incremental triage', e3)
@@ -510,6 +551,7 @@ case('E11', 'P1 article_pack', e11)
 case('E12', 'P1 evidence_registry + spec_lint', e12)
 case('E13', 'plan consistency gate', e13)
 case('E14', 'goal_verify DoD checker', e14)
+case('E15', 'P2 dd_spec_v5 expand + render', e15)
 
 passed = sum(1 for x in RESULTS if x['ok'])
 print('\nRESULT: %d/%d PASS' % (passed, len(RESULTS)))
