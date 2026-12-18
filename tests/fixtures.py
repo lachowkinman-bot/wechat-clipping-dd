@@ -490,3 +490,68 @@ def build_goal_vault():
         with open(os.path.join(base, 'dummy.py'), 'w', encoding='utf-8', newline='\n') as f:
             f.write('# dummy\n')
     return root
+
+
+def build_skill_vault():
+    """Fixture vault for E17: skill_pipeline prepare/verify/finalize with tiny fake vendor node scripts."""
+    root = fresh('skill')
+    dd = os.path.join(root, '_DD_Reports')
+    vdir = os.path.join(dd, '_tools', 'vendor', 'longform-to-skill')
+    for d in (os.path.join(dd, '_meta'), os.path.join(dd, '_data'), os.path.join(dd, '_reuse', '_specs'),
+              os.path.join(vdir, 'scripts'), os.path.join(dd, '_skills')):
+        os.makedirs(d, exist_ok=True)
+    body = '这是一篇演示方法论文：先诊断再给步骤，包含清单、模板、验收条件与完成标志。\n' * 20
+    p = write_clip(root, 'Inbox/s1.md', 'Demo source', 'https://example.com/s1', body)
+    man = {'schema': 4, 'dd_version': 'v4', 'generated_at': '2026-12-18T00:00:00+08:00', 'root': root,
+           'allowed_dirs': ['Inbox'], 'excluded_dirs': ['X'], 'batch_size': 5,
+           'counts': {'pending': 0, 'done': 1, 'skipped': 0, 'processing': 0, 'blocked': 0, 'total': 1},
+           'remaining': 0,
+           'items': [{'slug': 's1', 'path': 'Inbox\\s1.md', 'dir': 'Inbox', 'status': 'done', 'dd_version': 'v4',
+                      'title': 'Demo source', 'sha256': sha(p), 'bytes': os.path.getsize(p), 'mtime': '2026-12-15',
+                      'body_chars': len(body), 'links': [], 'count_as_unique': True}]}
+    with open(os.path.join(dd, '_manifest.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(man, f, ensure_ascii=False)
+    lock = {'schema': 'vendor_lock_v1', 'name': 'longform-to-skill', 'version': 'v1.4.7', 'tag': 'v1.4.7',
+            'commit': '2363c7df96d8b1a9461e22049062830267490357', 'license': 'Apache-2.0'}
+    with open(os.path.join(dd, '_tools', 'vendor', 'longform-to-skill.lock.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(lock, f, ensure_ascii=False)
+    files = {
+        'SKILL.md': '---\nname: longform-to-skill\nmetadata:\n  version: v1.4.7\n---\n',
+        'NOTICE': 'longform-to-skill fixture NOTICE (Apache-2.0; lachowkinman-bot / WenMoo)\n',
+        'LICENSE': 'Apache License 2.0 (fixture placeholder)\n',
+        'scripts/pipeline.mjs': (
+            "import { mkdirSync, writeFileSync } from 'node:fs';\n"
+            "import { join } from 'node:path';\n"
+            "const args = process.argv.slice(2);\n"
+            "const cmd = args[0];\n"
+            "const opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };\n"
+            "if (cmd === 'prepare') {\n"
+            "  const out = opt('--out-dir'); const name = opt('--name') || 'demo-skill';\n"
+            "  const dir = join(out, 'skill', name);\n"
+            "  mkdirSync(join(dir, 'references'), { recursive: true });\n"
+            "  mkdirSync(join(dir, 'scripts'), { recursive: true });\n"
+            "  writeFileSync(join(dir, 'SKILL.md'), '---\\nname: ' + name + '\\ndescription: |\\n  demo skill fixture for skill_pipeline tests.\\n---\\n\\n# Demo\\n');\n"
+            "  writeFileSync(join(dir, 'references', 'stage-0.md'), '# S0 demo\\n');\n"
+            "  writeFileSync(join(dir, 'scripts', 'search.mjs'), '// demo\\n');\n"
+            "  console.log('prepare ok'); process.exit(0);\n"
+            "}\n"
+            "if (cmd === 'verify') {\n"
+            "  console.log('lint-skill.mjs          0       PASS');\n"
+            "  console.log('ground-check.mjs        0       PASS');\n"
+            "  console.log('license-scan.mjs        0       PASS');\n"
+            "  console.log('eval-skill.mjs init     -       SKIP');\n"
+            "  console.log('retrospect.mjs record   0       PASS');\n"
+            "  console.log('ALL PASS'); process.exit(0);\n"
+            "}\n"
+            "process.exit(2);\n"),
+        'scripts/lint-skill.mjs': "console.log('PASS  errors=0 warnings=0'); process.exit(0);\n",
+        'scripts/ground-check.mjs': "console.log('PASS  claims=1 checked=1 spans=1 slack=0 findings=0'); process.exit(0);\n",
+        'scripts/license-scan.mjs': "console.log('PASS  0.0%'); process.exit(0);\n",
+        'scripts/eval-skill.mjs': "process.exit(0);\n",
+        'scripts/retrospect.mjs': "process.exit(0);\n",
+        'scripts/extract-text.mjs': "process.exit(0);\n",
+    }
+    for rel, text in files.items():
+        with open(os.path.join(vdir, rel), 'w', encoding='utf-8', newline='\n') as f:
+            f.write(text)
+    return root

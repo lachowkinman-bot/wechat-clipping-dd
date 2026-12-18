@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """Deterministic eval suite for wechat-clipping-dd. Run: python -I evals/run_evals.py"""
-import copy, difflib, hashlib, json, os, subprocess, sys
+import copy, difflib, hashlib, json, os, shutil, subprocess, sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -11,7 +11,8 @@ sys.path.insert(0, str(SCRIPTS))
 sys.path.insert(0, str(SKILL / 'tests'))
 from common import canon_url, clean_body                     # noqa: E402
 from fixtures import (build_baseline_vault, build_dd_spec_vault, build_dedup_vault, build_goal_vault,  # noqa: E402
-                      build_pack_vault, build_plan_vault, build_reuse_vault, build_triage_vault, fresh, write_clip)
+                      build_pack_vault, build_plan_vault, build_reuse_vault, build_skill_vault, build_triage_vault,
+                      fresh, sha, write_clip)
 from dd_eval import recompute_metrics                         # noqa: E402
 from schema_samples import (invalid_cases, valid_dd_spec, valid_graph_edge,  # noqa: E402
                             valid_graph_node, valid_reuse_spec)
@@ -546,6 +547,78 @@ def e16():
     return all(checks), '%d/%d checks' % (sum(bool(c) for c in checks), len(checks))
 
 
+# ---------------- E17 skill pipeline: prepare -> verify -> finalize (+negative redundancy block)
+def e17():
+    root = build_skill_vault()
+    dd = os.path.join(root, '_DD_Reports')
+    man = json.load(open(os.path.join(dd, '_manifest.json'), encoding='utf-8'))
+    sha_s1 = man['items'][0]['sha256']
+    spec = valid_reuse_spec()
+    spec['slug'] = 's1'
+    spec['source_sha'] = sha_s1
+    spec['grade'] = 'high'
+    spec['assets'][0]['source_refs'] = ['L1-L3']
+    spec['skill_candidates'][0]['suggested_name'] = 'demo-skill'
+    spec['skill_candidates'][0]['status'] = 'candidate'
+    spec['graph'] = {'entities': [], 'relations': []}
+    sp = os.path.join(dd, '_reuse', '_specs', 's1.json')
+    with open(sp, 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(spec, f, ensure_ascii=False)
+    run([PY, SCRIPTS / 'reuse_prescreen.py', '--root', root, '--json'])
+    run([PY, SCRIPTS / 'reuse_build.py', '--root', root, '--slug', 's1', '--json'])
+    r1 = run([PY, SCRIPTS / 'skill_pipeline.py', 'prepare', '--root', root, '--slug', 's1', '--name', 'demo-skill', '--route', 'A'])
+    src = os.path.join(dd, '_skills', '_build', 'demo-skill', 'skill', 'demo-skill')
+    ev = os.path.join(dd, '_skills', '_evidence', 'demo-skill')
+    checks = [r1.returncode == 0, os.path.exists(os.path.join(src, 'SKILL.md'))]
+    os.makedirs(ev, exist_ok=True)
+    shutil.copy2(os.path.join(dd, '_manifest.json'), os.path.join(ev, 'manifest.json'))
+    shutil.copy2(os.path.join(root, 'Inbox', 's1.md'), os.path.join(ev, 'source.txt'))
+    with open(os.path.join(ev, 'grounding.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump({'spans': {'S1': {'start': 8, 'end': 10}},
+                   'claims': [{'id': 'c1', 'span': 'S1', 'claim': 'demo', 'terms': ['demo']}]}, f)
+    r2 = run([PY, SCRIPTS / 'skill_pipeline.py', 'verify', '--root', root, '--name', 'demo-skill', '--slug', 's1'])
+    ver = json.load(open(os.path.join(ev, 'verify.json'), encoding='utf-8'))
+    checks += [r2.returncode == 0, ver.get('all_pass') is True,
+               (ver.get('three_gates') or {}).get('license-scan.mjs') == 'PASS']
+    os.makedirs(os.path.join(src, 'evals'), exist_ok=True)
+    bench = {'redundancy_warning': False, 'blind': {'relative_gain': 22.5, 'win_rate': 100.0},
+             'assertion': {'with_skill': {'pass_rate': 90.0}, 'baseline': {'pass_rate': 25.0}}, 'pass_rate_delta': 65.0}
+    bp = os.path.join(src, 'evals', 'benchmark.json')
+    with open(bp, 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(bench, f)
+    r3 = run([PY, SCRIPTS / 'skill_pipeline.py', 'finalize', '--root', root, '--name', 'demo-skill', '--slug', 's1',
+              '--status', 'verified', '--reviewer-model', 'Muse Ember 1.1', '--reviewed-at', '2026-12-18T00:00:00+08:00'])
+    pkg = os.path.join(dd, '_skills', 'demo-skill')
+    rec = {}
+    recp = os.path.join(pkg, 'skill_record.json')
+    if os.path.exists(recp):
+        rec = json.load(open(recp, encoding='utf-8'))
+    s2 = json.load(open(sp, encoding='utf-8'))
+    sc = s2['skill_candidates'][0]
+    card = open(os.path.join(dd, '_reuse', 's1.md'), encoding='utf-8').read()
+    checks += [r3.returncode == 0, rec.get('status') == 'verified',
+               os.path.exists(os.path.join(pkg, 'SKILL.md')), os.path.exists(os.path.join(pkg, 'wrapper.py')),
+               os.path.exists(os.path.join(pkg, 'NOTICE')), os.path.exists(os.path.join(pkg, 'vendor.lock.json')),
+               not os.path.exists(os.path.join(pkg, 'grounding.json')),
+               not os.path.exists(os.path.join(pkg, 'references', 'source.txt')),
+               not os.path.exists(os.path.join(pkg, 'evals')),
+               sc.get('status') == 'verified' and sc.get('artifact_path') == '_skills/demo-skill',
+               'status=verified' in card,
+               (rec.get('human_confirmation') or {}).get('human_in_loop_required') is True,
+               (rec.get('human_confirmation') or {}).get('human_post_hoc_status') == 'pending']
+    # negative: A/B redundancy warning must block verified finalize
+    bench['redundancy_warning'] = True
+    bench['blind']['relative_gain'] = 5.0
+    for path in (bp, os.path.join(ev, 'evals', 'benchmark.json')):
+        with open(path, 'w', encoding='utf-8', newline='\n') as f:
+            json.dump(bench, f)
+    r4 = run([PY, SCRIPTS / 'skill_pipeline.py', 'finalize', '--root', root, '--name', 'demo-skill', '--slug', 's1',
+              '--status', 'verified'])
+    s3 = json.load(open(sp, encoding='utf-8'))
+    checks.append(r4.returncode == 1 and s3['skill_candidates'][0]['status'] == 'verified')
+    return all(checks), '%d/%d checks' % (sum(bool(c) for c in checks), len(checks))
+
+
 # ---------------- E15 P2 dd_spec_v5 expand + build_report v4-compatible render
 def e15():
     root = build_dd_spec_vault()
@@ -603,6 +676,7 @@ case('E13', 'plan consistency gate', e13)
 case('E14', 'goal_verify DoD checker', e14)
 case('E15', 'P2 dd_spec_v5 expand + render', e15)
 case('E16', 'P3 reuse layer roundtrip', e16)
+case('E17', 'P4 skill pipeline prepare/verify/finalize', e17)
 
 passed = sum(1 for x in RESULTS if x['ok'])
 print('\nRESULT: %d/%d PASS' % (passed, len(RESULTS)))

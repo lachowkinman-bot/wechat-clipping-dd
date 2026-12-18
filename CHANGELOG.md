@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0-beta.3 - 2026-12-18
+
+- P4 skill distillation complete (G4 passed; first verified skill `hermes-agent-full-setup`):
+- `scripts/skill_pipeline.py`: fixed-version wrapper around `longform-to-skill` v1.4.7:
+  - `prepare`: validates vendor lock/version, runs `pipeline.mjs prepare` into `_skills/_build/<name>/`, records `pipeline_state.json`.
+  - `verify`: runs `pipeline.mjs verify` (lint / ground-check / license-scan; optional eval init) with evidence matching, saves `verify.json`.
+  - `finalize`: assembles clean package `_skills/<name>/` (SKILL.md, references/*, scripts/*, NOTICE, vendor.lock.json, wrapper.py, skill_record.json) WITHOUT grounding.json / source.txt / evals (kept in `_skills/_evidence/<name>/`); re-runs the 3 gates on the clean package; refuses `verified` if A/B redundancy warning or gates fail; updates reuse_spec_v5 candidate status -> verified with `artifact_path` and reruns reuse_build/reuse_index.
+- `tests/fixtures.py` `build_skill_vault()` + `evals/run_evals.py` E17 (19 checks) including negative redundancy block (17/17 PASS).
+- P4 artifacts: `_skills/hermes-agent-full-setup/` (verified), `_skills/_evidence/hermes-agent-full-setup/` (grounding/source/manifest/evals/failure fixture), `_meta/verify/P4_VERIFY.json` (9/9), `_meta/verify/P4_H2_REVIEW.json` (H2 third-party interim; HIL post-hoc pending).
+- A/B: assertion 90% vs 25% (+65pp); blind win rate 100%; relative gain 46.3% (no redundancy warning); trigger recall 100%, false trigger 0%.
+
 ## 0.2.0-beta.2 - 2026-12-18
 
 - P3 reuse asset layer complete (G3 passed; 886 unique articles: 14 full cards + 872 rule stubs):
