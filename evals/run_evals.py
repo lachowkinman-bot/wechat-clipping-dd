@@ -11,8 +11,8 @@ sys.path.insert(0, str(SCRIPTS))
 sys.path.insert(0, str(SKILL / 'tests'))
 from common import canon_url, clean_body                     # noqa: E402
 from fixtures import (build_baseline_vault, build_dd_spec_vault, build_dedup_vault, build_goal_vault,  # noqa: E402
-                      build_pack_vault, build_plan_vault, build_reuse_vault, build_skill_vault, build_triage_vault,
-                      fresh, sha, write_clip)
+                      build_graph_vault, build_pack_vault, build_plan_vault, build_reuse_vault, build_skill_vault,
+                      build_triage_vault, fresh, sha, write_clip)
 from dd_eval import recompute_metrics                         # noqa: E402
 from schema_samples import (invalid_cases, valid_dd_spec, valid_graph_edge,  # noqa: E402
                             valid_graph_node, valid_reuse_spec)
@@ -619,6 +619,51 @@ def e17():
     return all(checks), '%d/%d checks' % (sum(bool(c) for c in checks), len(checks))
 
 
+# ---------------- E18 graph build + eval: provenance, dangling, complements (+negatives)
+def e18():
+    root = build_graph_vault()
+    dd = os.path.join(root, '_DD_Reports')
+    gdir = os.path.join(dd, '_graph')
+    r1 = run([PY, SCRIPTS / 'graph_build.py', '--root', root, '--json'])
+    r2 = run([PY, SCRIPTS / 'graph_eval.py', '--root', root, '--json', '--min-complements', '1'])
+    try:
+        ev = json.loads(r2.stdout)
+    except Exception:
+        ev = {}
+    checks = [r1.returncode == 0, r2.returncode == 0, ev.get('all_pass') is True, ev.get('total') == 10,
+              all(os.path.exists(os.path.join(gdir, f)) for f in
+                  ('ontology.md', 'nodes.jsonl', 'edges.jsonl', 'graph.jsonld', 'stats.md', 'stats.json'))]
+    stats = json.load(open(os.path.join(gdir, 'stats.json'), encoding='utf-8'))
+    checks += [stats.get('nodes_total', 0) >= 10, stats.get('dangling_edges') == 0,
+               (stats.get('edges_by_type') or {}).get('derives_skill') == 1,
+               stats.get('cross_article_complements') == 1,
+               (stats.get('edges_by_type') or {}).get('has_evidence') == 1]
+    # negative: removing decisions drops cross-article complements -> GR-10 fails
+    os.remove(os.path.join(gdir, 'complement_decisions.json'))
+    run([PY, SCRIPTS / 'graph_build.py', '--root', root, '--json'])
+    r3 = run([PY, SCRIPTS / 'graph_eval.py', '--root', root, '--json', '--min-complements', '1'])
+    try:
+        ev3 = json.loads(r3.stdout)
+    except Exception:
+        ev3 = {}
+    checks.append(r3.returncode == 1 and any(c['id'] == 'GR-10' and not c['ok'] for c in ev3.get('checks', [])))
+    # negative: dangling edge -> GR-03 fails
+    ep = os.path.join(gdir, 'edges.jsonl')
+    lines = open(ep, encoding='utf-8').read().splitlines()
+    e0 = json.loads(lines[0])
+    e0['id'] = 'rel:deadbeef01'
+    e0['to'] = 'article:deadbeef00'
+    with open(ep, 'a', encoding='utf-8', newline='\n') as f:
+        f.write(json.dumps(e0, ensure_ascii=False) + '\n')
+    r4 = run([PY, SCRIPTS / 'graph_eval.py', '--root', root, '--json', '--min-complements', '0'])
+    try:
+        ev4 = json.loads(r4.stdout)
+    except Exception:
+        ev4 = {}
+    checks.append(r4.returncode == 1 and any(c['id'] == 'GR-03' and not c['ok'] for c in ev4.get('checks', [])))
+    return all(checks), '%d/%d checks' % (sum(bool(c) for c in checks), len(checks))
+
+
 # ---------------- E15 P2 dd_spec_v5 expand + build_report v4-compatible render
 def e15():
     root = build_dd_spec_vault()
@@ -677,6 +722,7 @@ case('E14', 'goal_verify DoD checker', e14)
 case('E15', 'P2 dd_spec_v5 expand + render', e15)
 case('E16', 'P3 reuse layer roundtrip', e16)
 case('E17', 'P4 skill pipeline prepare/verify/finalize', e17)
+case('E18', 'P5 graph build + eval roundtrip', e18)
 
 passed = sum(1 for x in RESULTS if x['ok'])
 print('\nRESULT: %d/%d PASS' % (passed, len(RESULTS)))

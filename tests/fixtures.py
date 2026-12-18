@@ -555,3 +555,79 @@ def build_skill_vault():
         with open(os.path.join(vdir, rel), 'w', encoding='utf-8', newline='\n') as f:
             f.write(text)
     return root
+
+
+def build_graph_vault():
+    """Fixture vault for E18: graph_build + graph_eval (tiny graph with one full reuse card + one DD article)."""
+    root = fresh('graph')
+    dd = os.path.join(root, '_DD_Reports')
+    for d in (os.path.join(dd, '_data'), os.path.join(dd, '_graph'), os.path.join(dd, '_skills', 'demo-skill'),
+              os.path.join(dd, '_meta')):
+        os.makedirs(d, exist_ok=True)
+    pa = write_clip(root, 'Inbox/a.md', 'A article', 'https://example.com/a', 'A body about a demo framework and workflow.\n' * 6)
+    pb = write_clip(root, 'Inbox/b.md', 'B article', 'https://example.com/b', 'B body with a claim about a demo method.\n' * 6)
+    pc = write_clip(root, 'Inbox/c.md', 'C article', 'https://example.com/c', 'C body with another demo checklist.\n' * 4)
+    sha_a, sha_b, sha_c = sha(pa), sha(pb), sha(pc)
+    items = [
+        {'slug': 'a', 'path': 'Inbox\\a.md', 'dir': 'Inbox', 'status': 'done', 'dd_version': 'v4', 'title': 'A article',
+         'sha256': sha_a, 'bytes': os.path.getsize(pa), 'mtime': '2026-12-15', 'body_chars': 300, 'links': []},
+        {'slug': 'b', 'path': 'Inbox\\b.md', 'dir': 'Inbox', 'status': 'done', 'dd_version': 'v4', 'title': 'B article',
+         'sha256': sha_b, 'bytes': os.path.getsize(pb), 'mtime': '2026-12-15', 'body_chars': 300,
+         'links': ['https://example.com/b']},
+        {'slug': 'c', 'path': 'Inbox\\c.md', 'dir': 'Inbox', 'status': 'pending', 'dd_version': '', 'title': 'C article',
+         'sha256': sha_c, 'bytes': os.path.getsize(pc), 'mtime': '2026-12-15', 'body_chars': 200, 'links': []},
+    ]
+    man = {'schema': 4, 'dd_version': 'v4', 'generated_at': '2026-12-18T00:00:00+08:00', 'root': root,
+           'allowed_dirs': ['Inbox'], 'excluded_dirs': ['X'], 'batch_size': 5,
+           'counts': {'pending': 1, 'done': 2, 'skipped': 0, 'processing': 0, 'blocked': 0, 'total': 3},
+           'remaining': 1, 'items': items}
+    with open(os.path.join(dd, '_manifest.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(man, f, ensure_ascii=False)
+    pre = {'schema': 'dd_reuse_prescreen_v1', 'summary': {'scope_unique': 3, 'counts': {'high': 1, 'low': 2}},
+           'items': [
+               {'slug': 'a', 'title': 'A article', 'status': 'done', 'source_sha': sha_a, 'score': 0.9, 'grade': 'high', 'signals': {}},
+               {'slug': 'b', 'title': 'B article', 'status': 'done', 'source_sha': sha_b, 'score': 0.3, 'grade': 'low', 'signals': {}},
+               {'slug': 'c', 'title': 'C article', 'status': 'pending', 'source_sha': sha_c, 'score': 0.2, 'grade': 'low', 'signals': {}},
+           ]}
+    with open(os.path.join(dd, '_data', '_reuse_prescreen.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(pre, f, ensure_ascii=False)
+    full = {'schema': 'reuse_spec_v5', 'slug': 'a', 'source_sha': sha_a, 'reuse_version': 'v5', 'grade': 'high',
+            'one_liner': 'Demo framework article for graph fixture.',
+            'assets': [{'asset_id': 'A01', 'kind': 'framework', 'title': 'Demo Framework', 'summary': 'A demo framework.',
+                        'source_refs': ['L1-L2'], 'rights': {'rights_class': 'reference_rewrite_only', 'obligations': ['rewrite']},
+                        'reuse_mode': 'rewrite_reference', 'effort': 'low'}],
+            'skill_candidates': [{'route': 'A', 'confidence': 'high', 'suggested_name': 'demo-skill',
+                                  'stages': ['s1', 's2'], 'status': 'verified', 'rationale': 'demo rationale'}],
+            'graph': {'entities': [{'type': 'Concept', 'name': 'Demo Concept', 'source_refs': ['L1']}],
+                      'relations': [{'type': 'extends', 'target': 'Demo Concept', 'evidence_refs': ['L2-L3'], 'rationale': 'demo ext'}]},
+            'blocked_refs': []}
+    with open(os.path.join(dd, '_data', 'a.reuse.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(full, f, ensure_ascii=False)
+    for slug, sh in (('b', sha_b), ('c', sha_c)):
+        stub = {'schema': 'reuse_stub_v1', 'slug': slug, 'source_sha': sh, 'grade': 'low', 'one_liner': 'stub',
+                'stub': True, 'prescreen_score': 0.2, 'signals': {}, 'item_status': 'done'}
+        with open(os.path.join(dd, '_data', slug + '.reuse.json'), 'w', encoding='utf-8', newline='\n') as f:
+            json.dump(stub, f, ensure_ascii=False)
+    ddb = {'schema': 4, 'slug': 'b', 'sha256': sha_b, 'dd_version': 'v4', 'as_of': '2026-12-18T00:00:00+08:00',
+           'frontmatter': {'title': 'B article', 'source-url': 'https://example.com/b'},
+           'axes': {'facts': 'green', 'evidence': 'green', 'intent': 'green'}, 'overall': 'green',
+           'claims': [{'id': 'C01', 'quote': 'Demo quote for graph fixture claim.', 'type': 'fact', 'verdict': '证实',
+                       'axis': 'g', 'independently_verified': True,
+                       'evidence': [{'url': 'https://example.org/e1', 'source': 'E1', 'level': 'primary'},
+                                    {'url': 'local:recompute', 'source': 'local', 'level': 'local'}]}]}
+    with open(os.path.join(dd, '_data', 'b.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(ddb, f, ensure_ascii=False)
+    rec = {'schema': 'dd_skill_record_v1', 'name': 'demo-skill', 'status': 'verified',
+           'gates': {'pipeline_verify': True}, 'ab': {'relative_gain': 20.0}}
+    with open(os.path.join(dd, '_skills', 'demo-skill', 'skill_record.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(rec, f, ensure_ascii=False)
+    dec = {'schema': 'dd_complement_decisions_v1', 'reviewer_model': 'Muse Ember 1.1',
+           'decisions': [
+               {'pair_id': 'cp:1', 'a_slug': 'b', 'b_slug': 'c', 'decision': 'accepted',
+                'rationale': 'B provides the claim and C provides the checklist; combining covers the workflow.',
+                'evidence_refs': ['a_title:B article', 'b_title:C article'], 'confidence': 'medium'},
+               {'pair_id': 'cp:2', 'a_slug': 'a', 'b_slug': 'b', 'decision': 'rejected',
+                'rationale': 'no concrete complement', 'evidence_refs': ['x', 'y']}]}
+    with open(os.path.join(dd, '_graph', 'complement_decisions.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(dec, f, ensure_ascii=False)
+    return root

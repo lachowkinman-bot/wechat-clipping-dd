@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0-beta.4 - 2026-12-18
+
+- P5 knowledge graph layer complete (G5 passed):
+- `scripts/graph_build.py`: builds `_graph/` from manifest (886 unique sources), DD data (`_data/<slug>.json`: Article/Source/Claim/Evidence), full reuse cards (Method/CodeAsset/LicenseRecord/SkillCandidate/entities/relations) and verified skills (`DERIVES_SKILL` edge); deterministic `complements` candidate recall (full-card top pairs + whole-corpus bigram pairs + series/same-product cluster pairs); writes `ontology.md` (15 node types, 18 edge types, provenance, adjudication flow), `nodes.jsonl`, `edges.jsonl`, `graph.jsonld`, `stats.json`, `stats.md`, `complement_candidates.jsonl`; only accepted decisions with rationale + >=2 evidence_refs become `complements` edges.
+- `scripts/graph_eval.py`: 10 hard checks (GR-01..GR-10): outputs, schema validity, 0 dangling/unique IDs/no self loops, 100% provenance + anchors, no X, stats recomputable + ontology completeness, 886/886 article coverage, no DD verdict contradictions, JSON-LD counts, complements >=20 + decision consistency.
+- `tests/fixtures.py` `build_graph_vault()` + E18 (12 checks incl. missing-decisions and dangling-edge negatives); evals 18/18 PASS.
+- P5 artifacts: `_graph/` (4018 nodes, 3595 edges, 0 dangling, 47 cross-article + 4 spec `complements`), `P5_VERIFY.json` 8/8, `P5_H3_REVIEW.json` (Hy4 flash 19/20 = 95% >= 90%; HIL post-hoc pending), `_meta/graph_review/`.
+
 ## 0.2.0-beta.3 - 2026-12-18
 
 - P4 skill distillation complete (G4 passed; first verified skill `hermes-agent-full-setup`):
