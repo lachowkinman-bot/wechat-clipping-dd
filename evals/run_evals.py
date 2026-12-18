@@ -10,7 +10,7 @@ SCRIPTS = SKILL / 'scripts'
 sys.path.insert(0, str(SCRIPTS))
 sys.path.insert(0, str(SKILL / 'tests'))
 from common import canon_url, clean_body                     # noqa: E402
-from fixtures import (build_baseline_vault, build_dedup_vault, build_pack_vault,  # noqa: E402
+from fixtures import (build_baseline_vault, build_dedup_vault, build_goal_vault, build_pack_vault,  # noqa: E402
                       build_plan_vault, build_triage_vault, fresh, write_clip)
 from dd_eval import recompute_metrics                         # noqa: E402
 from schema_samples import (invalid_cases, valid_dd_spec, valid_graph_edge,  # noqa: E402
@@ -226,6 +226,19 @@ def e10():
         f.write('changed\n')
     r3 = run([PY, bv, '--root', root, '--skill-dir', SKILL, '--check'])
     checks.append(r3.returncode == 1 and 'BASELINE DRIFT' in (r3.stdout or ''))
+    # generation rebase: archives old generation, records parent, check passes again
+    old_sha = hashlib.sha256(open(snap_p, 'rb').read()).hexdigest()
+    r6 = run([PY, bv, '--root', root, '--skill-dir', SKILL, '--write', '--rebase', '--reason', 'fixture v4 batch done'])
+    snap2 = json.load(open(snap_p, encoding='utf-8'))
+    arch = os.path.join(root, '_DD_Reports', '_meta', 'archive', 'baseline_v4_snapshot_g1_%s.json' % old_sha[:12])
+    r7 = run([PY, bv, '--root', root, '--skill-dir', SKILL, '--check'])
+    archive_ok = os.path.exists(arch) and hashlib.sha256(open(arch, 'rb').read()).hexdigest() == old_sha
+    checks += [r6.returncode == 0, snap2.get('generation') == 2 and snap2.get('parent_sha256') == old_sha,
+               snap2.get('rebase_reason') == 'fixture v4 batch done', archive_ok,
+               r7.returncode == 0 and 'generation=2' in (r7.stdout or '')]
+    # rebase without reason must be refused
+    r8 = run([PY, bv, '--root', root, '--skill-dir', SKILL, '--write', '--rebase'])
+    checks.append(r8.returncode != 0)
     return all(checks), '%d/%d checks' % (sum(bool(c) for c in checks), len(checks))
 
 
@@ -428,6 +441,61 @@ def e13():
     return all(checks), '%d/%d checks' % (sum(bool(c) for c in checks), len(checks))
 
 
+# ---------------- E14 goal_verify DoD checker (static-only fixtures)
+def e14():
+    root = build_goal_vault()
+    dd = os.path.join(root, '_DD_Reports')
+    meta = os.path.join(dd, '_meta')
+    gv = SCRIPTS / 'goal_verify.py'
+    sk = os.path.join(root, '_skill')
+    st_p = os.path.join(meta, 'phase_status.json')
+    st = json.load(open(st_p, encoding='utf-8'))
+
+    def verify():
+        r = run([PY, gv, '--root', root, '--skill-dir', sk, '--static-only', '--json'])
+        try:
+            j = json.loads(r.stdout)
+        except Exception:
+            j = {'checks': [], 'all_pass': None}
+        return r, j
+
+    def failed(j, cid):
+        return any(c['id'] == cid and not c['ok'] for c in j.get('checks', []))
+
+    r0, j0 = verify()
+    checks = [r0.returncode == 0 and j0.get('all_pass') is True]
+    # incomplete phase must fail GV-01
+    bad = json.loads(json.dumps(st))
+    bad['phases']['P3'] = 'not_started'
+    json.dump(bad, open(st_p, 'w', encoding='utf-8'), ensure_ascii=False)
+    r1, j1 = verify()
+    checks.append(r1.returncode == 1 and failed(j1, 'GV-01'))
+    json.dump(st, open(st_p, 'w', encoding='utf-8'), ensure_ascii=False)
+    # verify record all_pass=false must fail GV-02
+    vp = os.path.join(meta, 'verify', 'P4_VERIFY.json')
+    vtxt = open(vp, encoding='utf-8').read()
+    v = json.loads(vtxt); v['all_pass'] = False
+    json.dump(v, open(vp, 'w', encoding='utf-8'))
+    r2, j2 = verify()
+    checks.append(r2.returncode == 1 and failed(j2, 'GV-02'))
+    open(vp, 'w', encoding='utf-8', newline='\n').write(vtxt)
+    # forged manual review must fail GV-07
+    ap = os.path.join(dd, '_WORKFLOW_AUDIT.md')
+    atxt = open(ap, encoding='utf-8').read()
+    open(ap, 'w', encoding='utf-8', newline='\n').write(atxt.replace('**pending**', '**approved**'))
+    r3, j3 = verify()
+    checks.append(r3.returncode == 1 and failed(j3, 'GV-07'))
+    open(ap, 'w', encoding='utf-8', newline='\n').write(atxt)
+    # wrong VERSION must fail GV-05
+    vfile = os.path.join(sk, 'VERSION')
+    vver = open(vfile, encoding='utf-8').read()
+    open(vfile, 'w', encoding='utf-8', newline='\n').write('0.2.0-alpha.9\n')
+    r4, j4 = verify()
+    checks.append(r4.returncode == 1 and failed(j4, 'GV-05'))
+    open(vfile, 'w', encoding='utf-8', newline='\n').write(vver)
+    return all(checks), '%d/%d checks' % (sum(bool(c) for c in checks), len(checks))
+
+
 case('E1', 'canonical URL', e1)
 case('E2', 'body similarity', e2)
 case('E3', 'incremental triage', e3)
@@ -441,6 +509,7 @@ case('E10', 'baseline v4 snapshot', e10)
 case('E11', 'P1 article_pack', e11)
 case('E12', 'P1 evidence_registry + spec_lint', e12)
 case('E13', 'plan consistency gate', e13)
+case('E14', 'goal_verify DoD checker', e14)
 
 passed = sum(1 for x in RESULTS if x['ok'])
 print('\nRESULT: %d/%d PASS' % (passed, len(RESULTS)))

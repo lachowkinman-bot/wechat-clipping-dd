@@ -12,10 +12,17 @@ Writes _DD_Reports/_meta/baseline_v4_snapshot.json with two independent layers:
                 scripts evolve, so --check reports it as TOOLING INFO without
                 failing (use --strict-tooling to fail on it too).
 
+Baseline generations: a snapshot carries `generation`, `parent_sha256`,
+`rebase_reason`, `rebased_at`. `--write` creates generation 1 or refreshes the
+current generation. `--rebase --reason <text>` (only after a legitimate v4
+batch completed) archives the old snapshot to _meta/archive/ and writes the
+next generation; --check always compares against the current generation.
+
 Usage:
   python baseline_v4.py --root <vault> --write
   python baseline_v4.py --root <vault> --check
   python baseline_v4.py --root <vault> --check --strict-tooling
+  python baseline_v4.py --root <vault> --write --rebase --reason "batch 45 done (v4)"
 
 The snapshot never reads or references the excluded X directory: allowed
 directories come from the manifest and any X path raises immediately.
@@ -33,7 +40,7 @@ from collections import Counter
 from pathlib import Path
 
 SNAPSHOT_NAME = "baseline_v4_snapshot.json"
-SCHEMA = "dd_baseline_v4_snapshot_v2"
+SCHEMA = "dd_baseline_v4_snapshot_v3"
 DEFAULT_SKILL_DIR = r"C:\Users\Kinman\.agents\skills\wechat-clipping-dd"
 SPEC_GEN_RE = re.compile(r"^make_b\d+_specs\.py$")
 PER_ARTICLE_RE = re.compile(r"^b\d+_i\d+\.py$")
@@ -300,21 +307,56 @@ def main(argv=None):
     ap.add_argument("--skill-dir", default=os.environ.get("WCDD_SKILL_DIR") or DEFAULT_SKILL_DIR)
     ap.add_argument("--write", action="store_true", help="write _meta/baseline_v4_snapshot.json")
     ap.add_argument("--check", action="store_true", help="recompute and compare with the stored snapshot")
+    ap.add_argument("--rebase", action="store_true",
+                    help="start a new baseline generation (requires --write, --reason and an existing snapshot)")
+    ap.add_argument("--reason", default="", help="reason recorded on a baseline generation rebase")
     ap.add_argument("--strict-tooling", action="store_true", help="also fail on tooling inventory drift")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
     if not args.write and not args.check:
         ap.error("choose --write or --check")
+    if args.rebase and not args.write:
+        ap.error("--rebase requires --write")
     root = Path(args.root)
     dd = root / "_DD_Reports"
     snap_p = dd / "_meta" / SNAPSHOT_NAME
+    archive_dir = dd / "_meta" / "archive"
     skill_dir = args.skill_dir or None
 
     if args.write:
+        existing = _load(snap_p) if snap_p.exists() else None
+        gen = int(existing.get("generation", 1)) if existing else 1
+        parent = existing.get("parent_sha256") if existing else None
+        reason = existing.get("rebase_reason") if existing else None
+        rebased_at = existing.get("rebased_at") if existing else None
+        archived_path = None
+        if args.rebase:
+            if not existing:
+                raise SystemExit("--rebase requires an existing snapshot: %s" % snap_p)
+            if not (args.reason or "").strip():
+                raise SystemExit("--rebase requires --reason <text>")
+            old_sha = sha256_file(snap_p)
+            old_gen = int(existing.get("generation", 1))
+            archive_dir.mkdir(parents=True, exist_ok=True)
+            arch = archive_dir / ("baseline_v4_snapshot_g%d_%s.json" % (old_gen, old_sha[:12]))
+            if not arch.exists():
+                arch.write_text(json.dumps(existing, ensure_ascii=False, indent=2) + "\n",
+                                encoding="utf-8", newline="\n")
+            archived_path = str(arch)
+            gen = old_gen + 1
+            parent = old_sha
+            reason = args.reason.strip()
+            rebased_at = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
         snap = build_snapshot(root, skill_dir=skill_dir)
+        snap["generation"] = gen
+        snap["parent_sha256"] = parent
+        snap["rebase_reason"] = reason
+        snap["rebased_at"] = rebased_at
         snap_p.parent.mkdir(parents=True, exist_ok=True)
         snap_p.write_text(json.dumps(snap, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
         out = {"written": str(snap_p), "sha256": sha256_file(snap_p),
+               "generation": gen, "parent_sha256": parent,
+               "archived_previous": archived_path,
                "counts": snap["frozen"]["inventory"]["by_status"],
                "unique_source_articles": snap["frozen"]["inventory"]["unique_source_articles"]}
         print(json.dumps(out, ensure_ascii=False, indent=2))
@@ -330,17 +372,17 @@ def main(argv=None):
     tooling_diffs = diff_obj(stored.get("tooling"), recomputed.get("tooling"), "$.tooling")
     fail = bool(frozen_diffs) or (args.strict_tooling and bool(tooling_diffs))
     if args.json:
-        print(json.dumps({"ok": not fail, "frozen_diffs": frozen_diffs[:40],
-                          "frozen_total": len(frozen_diffs),
-                          "tooling_diffs": tooling_diffs[:40],
-                          "tooling_total": len(tooling_diffs)}, ensure_ascii=False, indent=1))
+        print(json.dumps({"ok": not fail, "generation": stored.get("generation", 1),
+                          "frozen_diffs": frozen_diffs[:40], "frozen_total": len(frozen_diffs),
+                          "tooling_diffs": tooling_diffs[:40], "tooling_total": len(tooling_diffs)},
+                         ensure_ascii=False, indent=1))
     else:
         if frozen_diffs:
             print("BASELINE DRIFT (%d)" % len(frozen_diffs))
             for d in frozen_diffs[:40]:
                 print(" - " + d)
         else:
-            print("BASELINE OK (%s)" % snap_p.name)
+            print("BASELINE OK (%s, generation=%s)" % (snap_p.name, stored.get("generation", 1)))
         if tooling_diffs:
             print("TOOLING INFO (%d) - expected when scripts evolve; not a baseline failure" % len(tooling_diffs))
             for d in tooling_diffs[:10]:

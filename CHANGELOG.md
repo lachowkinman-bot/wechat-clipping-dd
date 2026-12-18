@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0-alpha.4 - 2026-12-18
+
+- M0 preflight (plan v0.2.2, REV-012): Goal state machine + baseline generations + goal verifier.
+- `scripts/baseline_v4.py`: snapshot schema `dd_baseline_v4_snapshot_v3` with `generation`, `parent_sha256`, `rebase_reason`, `rebased_at`; `--rebase --reason <text>` archives the previous generation to `_meta/archive/baseline_v4_snapshot_g{N}_{hash}.json` and starts generation N+1; `--check` compares the current generation and prints it. E10 expanded to 17 checks (generation/archive/parent/no-reason-refusal).
+- `scripts/goal_verify.py`: Goal DoD verifier — phase_status P0-P6 completed & G0-G5 passed; `_meta/verify/P0..P6` all_pass; config budgets/parity_rubric/sandbox_protocol/reuse_backfill_rule + goal files; reuse/index/graph/skills artifacts; VERSION 0.2.0 + CHANGELOG; `_tools` byte-sync; manual_review_status honestly pending; suites: evals, plan_lint, baseline, dd_eval, workflow_audit 11/11, handoff fresh.
+- `evals/run_evals.py`: E14 goal_verify static fixtures (complete pass, incomplete phase, failed verify, forged approval, wrong VERSION); suite now 14/14 PASS.
+- `tests/fixtures.py`: `build_goal_vault()` fixture.
+
 ## 0.2.0-alpha.3 - 2026-12-18
 
 - Workflow isolation: `workflow_config.json` now carries `workflow_identity` (`wechat-clipping-dd`, root, skill dir, `X` excluded, isolation rule).

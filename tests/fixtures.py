@@ -324,3 +324,54 @@ def build_plan_vault():
     with open(os.path.join(meta, 'batch_plans', 'b45.json'), 'w', encoding='utf-8', newline='\n') as f:
         json.dump({'batch': 45, 'policy': 'v4', 'slugs': ['s%d' % i for i in range(1, 6)]}, f, ensure_ascii=False)
     return root
+
+
+def build_goal_vault():
+    """Completed static state for goal_verify (E14): all phases/gates/verify/artifacts/version present."""
+    root = fresh('goal')
+    dd = os.path.join(root, '_DD_Reports')
+    meta = os.path.join(dd, '_meta')
+    for d in ('verify', 'archive', 'batch_plans', os.path.join('..', '_reuse'), os.path.join('..', '_graph'),
+              os.path.join('..', '_skills', 'demo'), '..',):
+        os.makedirs(os.path.join(meta, d), exist_ok=True)
+    with open(os.path.join(meta, 'phase_status.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump({'schema': 'dd_phase_status_v1', 'plan_version': 'DD-REUSE-PLAN-v0.2.2',
+                   'active_phase': 'P6',
+                   'phases': {p: 'completed' for p in ('P0', 'P1', 'P2', 'P3', 'P4', 'P5', 'P6')},
+                   'gates': {g: 'passed' for g in ('G0', 'G1', 'G2', 'G3', 'G4', 'G5')}}, f, ensure_ascii=False, indent=1)
+    cfg = {'schema': 'dd_workflow_config_v1', 'version': 'v5-fixture', 'plan_version': 'DD-REUSE-PLAN-v0.2.2',
+           'budgets': {'per_batch_llm_calls_max': 40}, 'parity_rubric': {'hard': []},
+           'sandbox_protocol': {'root': '_DD_Reports/_meta/sandbox/'}, 'reuse_backfill_rule': {'scope': 869}}
+    with open(os.path.join(meta, 'workflow_config.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(cfg, f, ensure_ascii=False, indent=1)
+    with open(os.path.join(meta, 'GOAL_TASK.md'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('# goal fixture\n')
+    with open(os.path.join(meta, 'goal_state.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump({'schema': 'dd_goal_state_v1', 'goal_id': 'wechat-dd-v5-p2-p6', 'stage': 'M7'}, f)
+    for p in ('P0', 'P1', 'P2', 'P3', 'P4', 'P5', 'P6'):
+        with open(os.path.join(meta, 'verify', '%s_VERIFY.json' % p), 'w', encoding='utf-8', newline='\n') as f:
+            json.dump({'schema': 'verify', 'all_pass': True, 'passed': 1, 'total': 1}, f)
+    with open(os.path.join(dd, '_reuse', 's1.md'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('# card\n')
+    for fn in ('_REUSE_INDEX.md',):
+        with open(os.path.join(dd, fn), 'w', encoding='utf-8', newline='\n') as f:
+            f.write('# index\n')
+    for fn in ('ontology.md', 'nodes.jsonl', 'edges.jsonl', 'graph.jsonld', 'stats.md'):
+        with open(os.path.join(dd, '_graph', fn), 'w', encoding='utf-8', newline='\n') as f:
+            f.write('{}\n')
+    with open(os.path.join(dd, '_skills', 'demo', 'skill_record.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump({'name': 'demo', 'status': 'verified'}, f)
+    with open(os.path.join(dd, '_WORKFLOW_AUDIT.md'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('# audit\n\n- `manual_review_status`: **pending**\n')
+    # fake skill package (static checks only): VERSION/CHANGELOG + one synced script
+    sk = os.path.join(root, '_skill')
+    os.makedirs(os.path.join(sk, 'scripts'), exist_ok=True)
+    with open(os.path.join(sk, 'VERSION'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('0.2.0\n')
+    with open(os.path.join(sk, 'CHANGELOG.md'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('# Changelog\n\n## 0.2.0 - 2026-12-18\n\n- fixture\n')
+    os.makedirs(os.path.join(dd, '_tools'), exist_ok=True)
+    for base in (os.path.join(dd, '_tools'), os.path.join(sk, 'scripts')):
+        with open(os.path.join(base, 'dummy.py'), 'w', encoding='utf-8', newline='\n') as f:
+            f.write('# dummy\n')
+    return root
