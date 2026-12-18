@@ -27,6 +27,127 @@ def axis(c):
     return {'g': 'green', 'y': 'yellow', 'r': 'red'}.get(v, v)
 
 
+V5_SCHEMA = 'dd_spec_v5'
+
+
+def _evidence_record(eid, e):
+    """Registry entry -> v4 evidence entry {url, source, level, accessed, note}."""
+    kind = e.get('evidence_kind') or 'external_link'
+    if e.get('level'):
+        level = e['level']
+    elif kind == 'primary_page':
+        level = 'primary'
+    elif e.get('class') == 'archive':
+        level = 'archive'
+    else:
+        level = 'secondary'
+    note = 'HTTP %s %s' % (e.get('http'), e.get('status'))
+    if e.get('title'):
+        note += '；' + str(e.get('title'))[:100]
+    wb = e.get('wayback') or {}
+    if wb.get('snapshots'):
+        note += '；Wayback 快照 %d' % wb.get('snapshots')
+    return {
+        'url': e.get('url'),
+        'source': (e.get('title') or e.get('host') or eid)[:120],
+        'level': level,
+        'accessed': (e.get('accessed_at') or '')[:10],
+        'note': note,
+    }
+
+
+def expand_v5(spec, item, data):
+    """Expand compact dd_spec_v5 into the v4-compatible render spec (script side).
+
+    LLM output only carries verdicts/short summaries/口径/evidence_refs/blocked_refs;
+    URLs, evidence entries and the display tables of sections 2/4/5 are generated here.
+    """
+    slug = spec['slug']
+    work = DD / '_work'
+    evp = work / (slug + '.evidence.json')
+    if not evp.exists():
+        raise SystemExit('v5 dd_spec requires evidence registry: %s (run evidence_registry.py first)' % evp)
+    reg = load(evp)
+    by_id = {e.get('evidence_id'): e for e in reg.get('entries', [])}
+    src = load(work / (slug + '.source.json')) if (work / (slug + '.source.json')).exists() else {}
+    probe = load(work / (slug + '.probe.json')) if (work / (slug + '.probe.json')).exists() else {'results': []}
+
+    amap = {'green': 'g', 'yellow': 'y', 'red': 'r'}
+    claims = []
+    for c in spec.get('claims', []):
+        cc = {k: v for k, v in c.items() if k != 'evidence_refs'}
+        if cc.get('axis') in amap:
+            cc['axis'] = amap[cc['axis']]
+        ev = []
+        for eid in c.get('evidence_refs', []):
+            if eid not in by_id:
+                raise SystemExit('evidence_ref not found in evidence registry: %s (claim %s)' % (eid, c.get('id')))
+            ev.append(_evidence_record(eid, by_id[eid]))
+        cc['evidence'] = ev
+        claims.append(cc)
+
+    blocked = [{'item': b.get('item', ''), 'attempts': b.get('attempts', [])}
+               for b in spec.get('blocked_items', [])]
+    names = [b['item'] for b in blocked]
+    for cc in claims:
+        if cc.get('verdict') == '无法判定' and not cc.get('vague'):
+            cc['blocked'] = True
+            if not cc.get('blocked_ref') and names:
+                cc['blocked_ref'] = names[0]
+
+    out = dict(spec)
+    out['claims'] = claims
+    out['blocked_items'] = blocked
+
+    # script-generated display rows (v4 report sections 2/4/5)
+    fm = data.get('frontmatter') or item.get('frontmatter') or {}
+    fm_keys = '、'.join('`%s`' % k for k in fm.keys()) if fm else '无'
+    links = item.get('links') or []
+    st = {}
+    for r in probe.get('results', []):
+        st[r.get('status')] = st.get(r.get('status'), 0) + 1
+    stxt = '，'.join('%s %d' % (k, v) for k, v in sorted(st.items())) or '无'
+    out['coverage_rows'] = [
+        ['源文件路径', '`{{path}}`'],
+        ['SHA-256', '`{{sha}}`'],
+        ['字节数 / 本地修改时间', '{{bytes}} / {{mtime}}'],
+        ['frontmatter', fm_keys],
+        ['正文', '本地 %s 字符；原文 %s 字符；账号「%s」；作者「%s」；发布 %s；图片 %s 张' % (
+            item.get('body_chars', ''), src.get('text_chars', ''), src.get('account', ''),
+            src.get('author', ''), src.get('published', ''), item.get('images', ''))],
+        ['外链', '%d 条（probe：%s）' % (len(links), stxt)],
+        ['原文访问', 'HTTP %s；parse_ok %s；text_chars %s' % (
+            src.get('http', ''), src.get('parse_ok', ''), src.get('text_chars', ''))],
+        ['降级等级', '**%s**' % spec.get('degraded_level', '')],
+        ['范围排除', '`Clippings\\\\X` 零读取、零引用、零修改'],
+    ]
+
+    labels = {'wechat': '微信/原文', 'official': '官方', 'github': 'GitHub',
+              'media': '媒体', 'archive': 'Archive', 'primary': '一手来源'}
+    crows = []
+    for k, v in (spec.get('channels') or {}).items():
+        if isinstance(v, dict):
+            crows.append([labels.get(k, k), '渠道', k,
+                          '成功' if v.get('success') else '未成功/未取得', '-', '-',
+                          (v.get('note') or '')[:200]])
+    out['channel_rows'] = crows
+
+    subj = data.get('subject') or {}
+    out['account_rows'] = [
+        ['公众号', subj.get('account', '')],
+        ['作者', subj.get('author', '')],
+        ['发布', subj.get('published', '')],
+        ['标题', subj.get('title', '')],
+        ['来源链接', str(subj.get('source_url', ''))[:160]],
+    ]
+    out.setdefault('subject', spec.get('subject') or {})
+    out.setdefault('fp_events', [])
+    out.setdefault('second_pass_required', False)
+    out.setdefault('second_pass', None)
+    out.setdefault('recompute', [])
+    return out
+
+
 def metrics(data):
     cl = data['claims']
     checkable = [c for c in cl if not c.get('vague')]
@@ -72,12 +193,14 @@ def build(spec_path):
         q = parse_qs(urlparse(u or '').query)
         return (q.get('__biz'), q.get('mid'), q.get('sn'))
     src_meta = load(DD / '_work' / (spec['slug'] + '.source.json'))
-    su = spec.get('subject', {}).get('source_url', '')
+    su = (spec.get('subject') or {}).get('source_url') or (data.get('subject') or {}).get('source_url', '')
     ou = src_meta.get('url', '')
     if 'mp.weixin.qq.com' in su and 'mp.weixin.qq.com' in ou:
         k1, k2 = _wxkey(su), _wxkey(ou)
         if k1 != (None, None, None) and k2 != (None, None, None) and k1 != k2:
             raise SystemExit('source_url mismatch with probed original URL: %s vs %s' % (k1, k2))
+    if spec.get('schema') == V5_SCHEMA:
+        spec = expand_v5(spec, item, data)
     data['as_of'] = datetime.datetime.now().astimezone().isoformat(timespec='seconds')
     data['subject'].update(spec.get('subject', {}))
     data['degraded_level'] = spec.get('degraded_level', data.get('degraded_level', 'B'))

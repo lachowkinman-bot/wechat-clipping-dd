@@ -21,7 +21,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import dd_dir, dump_json, load_json, resolve_root, sha256_file  # noqa: E402
@@ -59,6 +59,64 @@ def classify_link(u):
     if "web.archive.org" in h or "archive.today" in h or "archive.ph" in h:
         return "archive"
     return "web"
+
+
+def _wx_key(u):
+    try:
+        q = parse_qs(urlparse(u).query)
+    except Exception:  # noqa: BLE001
+        return None
+    b = (q.get("__biz") or [None])[0]
+    m = (q.get("mid") or [None])[0]
+    s = (q.get("sn") or [None])[0]
+    return (b, m, s) if (b and m and s) else None
+
+
+def augment_from_data(reg, data_path):
+    """Replay helper: register evidence URLs found in an archived v4 _data ledger that are
+    missing from the probe-derived registry (recorded honestly as basis=v4_evidence_ledger)."""
+    data = load_json(data_path) or {}
+    entries = reg["entries"]
+    by_url = {e["url"]: e for e in entries}
+    wx_existing = {_wx_key(e["url"]) for e in entries if _wx_key(e["url"])}
+    added = 0
+    for c in data.get("claims", []) or []:
+        for ev in c.get("evidence", []) or []:
+            u = (ev.get("url") or "").strip()
+            if not u or not u.startswith("http"):
+                continue
+            if u in by_url:
+                if not by_url[u].get("level"):
+                    by_url[u]["level"] = ev.get("level")
+                continue
+            k = _wx_key(u)
+            if k and k in wx_existing:
+                continue  # same WeChat article already covered by an existing entry
+            e = {
+                "evidence_id": evidence_id(u), "url": u, "final_url": u, "host": _host(u),
+                "class": classify_link(u), "status": "v4_recorded", "http": None,
+                "title": ev.get("source", ""), "bytes": 0,
+                "accessed_at": ev.get("accessed", ""), "cache": None,
+                "basis": "v4_evidence_ledger",
+                "wayback": {"status": None, "http": None, "snapshots": 0, "first": None, "last": None},
+                "usable": ev.get("level") != "derived", "blocked": False,
+                "first_seen": "v4_evidence", "evidence_kind": "v4_recorded",
+                "level": ev.get("level") or "secondary",
+            }
+            entries.append(e)
+            by_url[u] = e
+            added += 1
+    statuses = {}
+    for e in entries:
+        statuses[e["status"]] = statuses.get(e["status"], 0) + 1
+    reg["summary"] = {
+        "total": len(entries),
+        "ok": sum(1 for e in entries if e["status"] == "ok"),
+        "with_wayback_snapshot": sum(1 for e in entries if (e.get("wayback") or {}).get("snapshots", 0) > 0),
+        "statuses": statuses,
+    }
+    reg["augmented_from"] = "v4_evidence_ledger"
+    return added
 
 
 def _entry_from_probe(r):
@@ -183,12 +241,19 @@ def main(argv=None):
     ap.add_argument("--root", default=None)
     ap.add_argument("--slug", required=True)
     ap.add_argument("--live", action="store_true", help="run probe first when no probe.json exists")
+    ap.add_argument("--augment-from", default=None,
+                    help="replay helper: add missing evidence URLs from an archived v4 _data JSON ledger")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
     root = resolve_root(args.root)
     reg = build_registry(root, args.slug, live=args.live)
     if reg is None:
         return 1
+    if args.augment_from:
+        added = augment_from_data(reg, args.augment_from)
+        dump_json(dd_dir(root) / "_work" / (args.slug + ".evidence.json"), reg)
+        if not args.json:
+            print("augmented +%d evidence entries from v4 ledger" % added)
     if args.json:
         print(json.dumps(reg["summary"], ensure_ascii=False, indent=1))
     else:

@@ -11,7 +11,7 @@ sys.path.insert(0, str(SCRIPTS))
 sys.path.insert(0, str(SKILL / 'tests'))
 from common import canon_url, clean_body                     # noqa: E402
 from fixtures import (build_baseline_vault, build_dedup_vault, build_pack_vault,  # noqa: E402
-                      build_triage_vault, fresh, write_clip)
+                      build_plan_vault, build_triage_vault, fresh, write_clip)
 from dd_eval import recompute_metrics                         # noqa: E402
 from schema_samples import (invalid_cases, valid_dd_spec, valid_graph_edge,  # noqa: E402
                             valid_graph_node, valid_reuse_spec)
@@ -192,30 +192,38 @@ def e9():
     return not bad, '%d/%d checks%s' % (checks - len(bad), checks, (' | ' + '; '.join(bad[:3])) if bad else '')
 
 
-# ---------------- E10 P0 baseline snapshot write/check reproducible + drift detected + X clean
+# ---------------- E10 baseline snapshot: frozen data is stable, tooling drift is informational, X clean
 def e10():
     root = build_baseline_vault()
     bv = SCRIPTS / 'baseline_v4.py'
     r = run([PY, bv, '--root', root, '--skill-dir', SKILL, '--write'])
     r2 = run([PY, bv, '--root', root, '--skill-dir', SKILL, '--check'])
-    snap_p = os.path.join(root, '_DD_Reports', '_data', '_baseline_v4_snapshot.json')
+    snap_p = os.path.join(root, '_DD_Reports', '_meta', 'baseline_v4_snapshot.json')
     snap = json.load(open(snap_p, encoding='utf-8'))
     blob = json.dumps(snap, ensure_ascii=False)
+    frozen = snap['frozen']
     checks = [
         r.returncode == 0,
-        r2.returncode == 0 and 'SNAPSHOT OK' in (r2.stdout or ''),
-        snap['inventory']['by_status'] == {'done': 1, 'pending': 1, 'skipped': 1},
-        snap['inventory']['unique_source_articles'] == 2,
-        snap['inventory']['unique_done'] == 1,
-        snap['spec_generators']['count'] == 2,
-        snap['spec_generators']['total_bytes'] == 206,
-        snap['boundary']['x_refs'] == 0 and 'XSECRET' not in blob,
+        r2.returncode == 0 and 'BASELINE OK' in (r2.stdout or ''),
+        frozen['inventory']['by_status'] == {'done': 1, 'pending': 1, 'skipped': 1},
+        frozen['inventory']['unique_source_articles'] == 2,
+        frozen['inventory']['unique_done'] == 1,
+        snap['tooling']['spec_generators']['count'] == 2,
+        snap['tooling']['spec_generators']['total_bytes'] == 206,
+        frozen['boundary']['x_refs'] == 0 and 'XSECRET' not in blob,
     ]
-    # drift: modifying a report must make --check fail (snapshot is recomputable, not decorative)
+    # tooling drift must NOT fail the frozen baseline check (scripts evolve), but --strict-tooling must catch it
+    with open(os.path.join(root, '_DD_Reports', '_tools', 'dd_pipeline.py'), 'a', encoding='utf-8', newline='\n') as f:
+        f.write('# tooling changed\n')
+    r4 = run([PY, bv, '--root', root, '--skill-dir', SKILL, '--check'])
+    r5 = run([PY, bv, '--root', root, '--skill-dir', SKILL, '--check', '--strict-tooling'])
+    checks += [r4.returncode == 0 and 'BASELINE OK' in (r4.stdout or '') and 'TOOLING INFO' in (r4.stdout or ''),
+               r5.returncode == 1]
+    # frozen data drift: modifying a report must make --check fail (snapshot is recomputable, not decorative)
     with open(os.path.join(root, '_DD_Reports', 'a.dd.md'), 'a', encoding='utf-8', newline='\n') as f:
         f.write('changed\n')
     r3 = run([PY, bv, '--root', root, '--skill-dir', SKILL, '--check'])
-    checks.append(r3.returncode == 1 and 'SNAPSHOT DRIFT' in (r3.stdout or ''))
+    checks.append(r3.returncode == 1 and 'BASELINE DRIFT' in (r3.stdout or ''))
     return all(checks), '%d/%d checks' % (sum(bool(c) for c in checks), len(checks))
 
 
@@ -354,6 +362,62 @@ def e12():
     return all(checks), '%d/%d checks' % (sum(bool(c) for c in checks), len(checks))
 
 
+# ---------------- E13 plan consistency gate: version/paths/status/batches/baseline/version seal
+def e13():
+    root = build_plan_vault()
+    dd = os.path.join(root, '_DD_Reports')
+    meta = os.path.join(dd, '_meta')
+    bv = SCRIPTS / 'baseline_v4.py'
+    pl = SCRIPTS / 'plan_lint.py'
+    run([PY, bv, '--root', root, '--skill-dir', SKILL, '--write'])
+
+    def lint():
+        rr = run([PY, pl, '--root', root, '--skill-dir', SKILL, '--json'])
+        try:
+            j = json.loads(rr.stdout)
+        except Exception:
+            j = {'checks': [], 'all_pass': None}
+        return rr, j
+
+    r, j = lint()
+    checks = [r.returncode == 0 and j.get('all_pass') is True]
+
+    def failed(cid):
+        return any(c['id'] == cid and not c['ok'] for c in j.get('checks', []))
+
+    # plan version drift
+    cfgp = os.path.join(meta, 'workflow_config.json')
+    cfg_text = open(cfgp, encoding='utf-8').read()
+    cfg = json.loads(cfg_text)
+    cfg['plan_version'] = 'DD-REUSE-PLAN-v0.1'
+    json.dump(cfg, open(cfgp, 'w', encoding='utf-8'), ensure_ascii=False)
+    r, j = lint()
+    checks.append(r.returncode == 1 and failed('PL-1'))
+    open(cfgp, 'w', encoding='utf-8', newline='\n').write(cfg_text)
+
+    # declared artifact missing
+    stp = os.path.join(meta, 'phase_status.json')
+    st_text = open(stp, encoding='utf-8').read()
+    os.remove(stp)
+    r, j = lint()
+    checks.append(r.returncode == 1 and failed('PL-3'))
+    open(stp, 'w', encoding='utf-8', newline='\n').write(st_text)
+
+    # overlapping batch plans (b46 reuses a b45 slug)
+    b46 = os.path.join(meta, 'batch_plans', 'b46.json')
+    json.dump({'batch': 46, 'policy': 'v5', 'slugs': ['s5']}, open(b46, 'w', encoding='utf-8'), ensure_ascii=False)
+    r, j = lint()
+    checks.append(r.returncode == 1 and failed('PL-7'))
+    os.remove(b46)
+
+    # frozen data drift must fail the baseline check
+    with open(os.path.join(dd, 'a.dd.md'), 'a', encoding='utf-8', newline='\n') as f:
+        f.write('changed\n')
+    r, j = lint()
+    checks.append(r.returncode == 1 and failed('PL-8'))
+    return all(checks), '%d/%d checks' % (sum(bool(c) for c in checks), len(checks))
+
+
 case('E1', 'canonical URL', e1)
 case('E2', 'body similarity', e2)
 case('E3', 'incremental triage', e3)
@@ -366,6 +430,7 @@ case('E9', 'v5 schema drafts', e9)
 case('E10', 'baseline v4 snapshot', e10)
 case('E11', 'P1 article_pack', e11)
 case('E12', 'P1 evidence_registry + spec_lint', e12)
+case('E13', 'plan consistency gate', e13)
 
 passed = sum(1 for x in RESULTS if x['ok'])
 print('\nRESULT: %d/%d PASS' % (passed, len(RESULTS)))

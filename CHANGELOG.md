@@ -1,19 +1,24 @@
 # Changelog
 
-## Unreleased (0.2.0 development) - 2026-12-18
+## 0.2.0-alpha.1 - 2026-12-18
 
 - v5 reuse layer P0: v4 baseline snapshot + three draft schemas + schema validator.
 - `scripts/baseline_v4.py`: read-only v4 baseline snapshot (`--write` / `--check`), X-clean boundary guard.
 - `scripts/schema_check.py`: zero-dependency JSON Schema subset validator (`$ref`, type, enum, const, pattern, required, additionalProperties, oneOf, ...).
 - `schemas/dd_spec.schema.json`, `schemas/reuse_spec.schema.json`, `schemas/graph.schema.json`: v5 draft contracts (compact DD spec, reuse asset card spec, graph node/edge record).
 - `tests/schema_samples.py`: valid/invalid sample instances for the three draft schemas.
-- `evals/run_evals.py`: E9 (schema accept/reject, 24 checks) + E10 (baseline snapshot write/check/drift/X clean, 9 checks); suite now 10/10 PASS.
-- v5 reuse layer P1 (mechanical base, pack v1 frozen):
+- `evals/run_evals.py`: E9 (schema accept/reject, 24 checks) + E10 (baseline snapshot write/check/drift/X clean).
+- v5 reuse layer P1 (mechanical base):
 - `scripts/article_pack.py`: zero-token compact pack — frontmatter, headings, paragraphs with 1-based line ranges/ids (P/H), numbers, dates, quotes, code blocks (fence coverage), tables, links (meaningful), images; deterministic output cached by source sha256 + pack_version; hard 12k-char pack.md budget; `--slice`/`--para` lookup for long articles; explicit X prune.
 - `scripts/evidence_registry.py`: wraps probe.json/source.json into stable `EV-<sha1(url)[:12]>` evidence IDs with status/HTTP/Wayback/access records (`_work/<slug>.evidence.json`); `--live` delegates to dd_pipeline probe.
 - `scripts/spec_lint.py`: schema + semantic lint for dd_spec / reuse_spec / graph(JSONL) — verdict/evidence/blocked binding/channels/axis rules, evidence registry referential integrity, source_sha vs manifest, reuse rights evidence rules, graph dangling-edge check, X-reference rejection, targeted fix hints.
 - `tests/fixtures.py`: `build_pack_vault()` (normal w/ code+table+links, missing frontmatter, 120-paragraph long text, no-link, X-secret).
-- `evals/run_evals.py`: E11 (article_pack, 15 checks) + E12 (evidence_registry + spec_lint, 16 checks); suite now 12/12 PASS.
+- `evals/run_evals.py`: E11 (article_pack, 15 checks) + E12 (evidence_registry + spec_lint, 16 checks).
+- **Correction release (plan v0.2.0)**: `baseline_v4.py` split into `frozen` v4 data baseline (drift-checked) + `tooling` inventory (informational; `--strict-tooling` to fail); snapshot moved to `_DD_Reports/_meta/baseline_v4_snapshot.json`. E10 now regresses "tooling change must not fail the frozen baseline".
+- `scripts/plan_lint.py` + E13: planning consistency gate (plan/config/phase_status version agreement, declared artifact paths, completed-phase verify records, explicit non-overlapping batch plans, frozen baseline recompute, X boundary, VERSION/CHANGELOG sealing, optional git tag and handoff freshness).
+- `article_pack.py`: `frontmatter_parse_error` now matches the manifest exactly (no `ParserError: ` prefix); `pack_version` v1 → v1.1 to invalidate stale caches.
+- `VERSION` sealed at `0.2.0-alpha.1` (git tag `v0.2.0-alpha.1`); eval suite 13/13 PASS.
+- **P2 groundwork (unverified, no sandbox replay yet)**: `build_report.py` can expand a compact `dd_spec_v5` (evidence refs expanded from the registry, script-generated coverage/channel/account rows); `evidence_registry.py --augment-from <v4 _data ledger>` registers missing evidence URLs honestly as `basis=v4_evidence_ledger`. These are committed for preservation, not as a completed P2; see `_REUSE_WORKFLOW_PLAN.md` G2.
 
 ## 0.1.0 - 2026-12-15
 

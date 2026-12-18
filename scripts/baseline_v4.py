@@ -1,15 +1,21 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""P0 baseline snapshot (read-only) for the v4 DD pipeline.
+"""Baseline snapshot (read-only) for the v4 DD pipeline.
 
-Writes _DD_Reports/_data/_baseline_v4_snapshot.json: a point-in-time,
-recomputable snapshot of manifest/state/inventory/reports/data ledgers/
-attempt logs/tools/spec-generators/skill package/vendor pin/eval baseline.
+Writes _DD_Reports/_meta/baseline_v4_snapshot.json with two independent layers:
+
+  frozen        v4 data baseline: manifest/state/inventory/reports/data ledgers/
+                attempt logs/boundary. This layer must stay stable; --check fails
+                on any drift here.
+  tooling       point-in-time inventory: tools/spec generators/cost proxy/skill
+                package/vendor pin/eval baseline. It is expected to change when
+                scripts evolve, so --check reports it as TOOLING INFO without
+                failing (use --strict-tooling to fail on it too).
 
 Usage:
   python baseline_v4.py --root <vault> --write
-  python baseline_v4.py --root <vault> --check     # recompute and compare
-  python baseline_v4.py --root <vault> --write --skill-dir <skill repo>
+  python baseline_v4.py --root <vault> --check
+  python baseline_v4.py --root <vault> --check --strict-tooling
 
 The snapshot never reads or references the excluded X directory: allowed
 directories come from the manifest and any X path raises immediately.
@@ -26,8 +32,8 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-SNAPSHOT_NAME = "_baseline_v4_snapshot.json"
-SCHEMA = "dd_baseline_v4_snapshot_v1"
+SNAPSHOT_NAME = "baseline_v4_snapshot.json"
+SCHEMA = "dd_baseline_v4_snapshot_v2"
 DEFAULT_SKILL_DIR = r"C:\Users\Kinman\.agents\skills\wechat-clipping-dd"
 SPEC_GEN_RE = re.compile(r"^make_b\d+_specs\.py$")
 PER_ARTICLE_RE = re.compile(r"^b\d+_i\d+\.py$")
@@ -170,11 +176,7 @@ def build_snapshot(root, skill_dir=None, created_at=None):
                  "metrics": {k: b.get(k) for k in keys}}
 
     now = created_at or datetime.datetime.now().astimezone().isoformat(timespec="seconds")
-    snap = {
-        "schema": SCHEMA,
-        "created_at": now,
-        "root": str(root),
-        "dd_version": man.get("dd_version"),
+    frozen = {
         "manifest": {
             "sha256": sha256_file(man_p),
             "generated_at": man.get("generated_at"),
@@ -211,6 +213,14 @@ def build_snapshot(root, skill_dir=None, created_at=None):
         "reports": rstats,
         "data_ledgers": _file_stats(data_files, dd),
         "attempt_logs": _file_stats(log_files, dd),
+        "boundary": {
+            "allowed_dirs": man.get("allowed_dirs"),
+            "excluded_dirs": man.get("excluded_dirs"),
+            "x_refs": len(x_paths),
+        },
+    }
+    tooling = {
+        "note": "point-in-time inventory; expected to change as scripts evolve; not part of the frozen data baseline",
         "tools": {
             "python_files_count": len(tool_py),
             "sha256": {p.name: sha256_file(p) for p in tool_py},
@@ -248,13 +258,15 @@ def build_snapshot(root, skill_dir=None, created_at=None):
         "skill": skill,
         "longform_to_skill": vendor,
         "eval_baseline": evalb,
-        "boundary": {
-            "allowed_dirs": man.get("allowed_dirs"),
-            "excluded_dirs": man.get("excluded_dirs"),
-            "x_refs": len(x_paths),
-        },
     }
-    return snap
+    return {
+        "schema": SCHEMA,
+        "created_at": now,
+        "root": str(root),
+        "dd_version": man.get("dd_version"),
+        "frozen": frozen,
+        "tooling": tooling,
+    }
 
 
 def diff_obj(a, b, path="$"):
@@ -283,18 +295,19 @@ def diff_obj(a, b, path="$"):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="P0 v4 baseline snapshot (read-only)")
+    ap = argparse.ArgumentParser(description="v4 baseline snapshot (read-only)")
     ap.add_argument("--root", default=os.environ.get("DD_ROOT") or os.getcwd())
     ap.add_argument("--skill-dir", default=os.environ.get("WCDD_SKILL_DIR") or DEFAULT_SKILL_DIR)
-    ap.add_argument("--write", action="store_true", help="write _data/_baseline_v4_snapshot.json")
+    ap.add_argument("--write", action="store_true", help="write _meta/baseline_v4_snapshot.json")
     ap.add_argument("--check", action="store_true", help="recompute and compare with the stored snapshot")
+    ap.add_argument("--strict-tooling", action="store_true", help="also fail on tooling inventory drift")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
     if not args.write and not args.check:
         ap.error("choose --write or --check")
     root = Path(args.root)
     dd = root / "_DD_Reports"
-    snap_p = dd / "_data" / SNAPSHOT_NAME
+    snap_p = dd / "_meta" / SNAPSHOT_NAME
     skill_dir = args.skill_dir or None
 
     if args.write:
@@ -302,7 +315,8 @@ def main(argv=None):
         snap_p.parent.mkdir(parents=True, exist_ok=True)
         snap_p.write_text(json.dumps(snap, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
         out = {"written": str(snap_p), "sha256": sha256_file(snap_p),
-               "counts": snap["inventory"]["by_status"], "unique_source_articles": snap["inventory"]["unique_source_articles"]}
+               "counts": snap["frozen"]["inventory"]["by_status"],
+               "unique_source_articles": snap["frozen"]["inventory"]["unique_source_articles"]}
         print(json.dumps(out, ensure_ascii=False, indent=2))
         return 0
 
@@ -312,16 +326,26 @@ def main(argv=None):
         return 1
     stored = _load(snap_p)
     recomputed = build_snapshot(root, skill_dir=skill_dir, created_at=stored.get("created_at"))
-    diffs = diff_obj(stored, recomputed)
+    frozen_diffs = diff_obj(stored.get("frozen"), recomputed.get("frozen"), "$.frozen")
+    tooling_diffs = diff_obj(stored.get("tooling"), recomputed.get("tooling"), "$.tooling")
+    fail = bool(frozen_diffs) or (args.strict_tooling and bool(tooling_diffs))
     if args.json:
-        print(json.dumps({"ok": not diffs, "diffs": diffs[:40], "total_diffs": len(diffs)}, ensure_ascii=False, indent=1))
-    elif diffs:
-        print("SNAPSHOT DRIFT (%d)" % len(diffs))
-        for d in diffs[:40]:
-            print(" - " + d)
+        print(json.dumps({"ok": not fail, "frozen_diffs": frozen_diffs[:40],
+                          "frozen_total": len(frozen_diffs),
+                          "tooling_diffs": tooling_diffs[:40],
+                          "tooling_total": len(tooling_diffs)}, ensure_ascii=False, indent=1))
     else:
-        print("SNAPSHOT OK (%s)" % snap_p.name)
-    return 0 if not diffs else 1
+        if frozen_diffs:
+            print("BASELINE DRIFT (%d)" % len(frozen_diffs))
+            for d in frozen_diffs[:40]:
+                print(" - " + d)
+        else:
+            print("BASELINE OK (%s)" % snap_p.name)
+        if tooling_diffs:
+            print("TOOLING INFO (%d) - expected when scripts evolve; not a baseline failure" % len(tooling_diffs))
+            for d in tooling_diffs[:10]:
+                print(" ~ " + d)
+    return 0 if not fail else 1
 
 
 if __name__ == "__main__":

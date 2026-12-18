@@ -253,3 +253,71 @@ def build_pack_vault():
     with open(os.path.join(work, 'normal.source.json'), 'w', encoding='utf-8', newline='\n') as f:
         json.dump(src, f, ensure_ascii=False)
     return root
+
+
+PLAN_VERSION = 'DD-REUSE-PLAN-v0.2.0'
+
+
+def build_plan_vault():
+    """Fixture vault for plan_lint (E13): 5-item manifest + _meta planning records."""
+    root = fresh('plan')
+    dd = os.path.join(root, '_DD_Reports')
+    for d in ('_data', '_attempts', '_evals', '_work', os.path.join('_meta', 'verify'),
+              os.path.join('_meta', 'batch_plans'), os.path.join('_tools', 'vendor')):
+        os.makedirs(os.path.join(dd, d), exist_ok=True)
+    items = []
+    for i in range(1, 6):
+        p = write_clip(root, 'Inbox/s%d.md' % i, 'S%d' % i, 'https://example.com/s%d' % i,
+                       ('这是第%d篇用于规划一致性测试的正文。' % i) * 30)
+        items.append({'slug': 's%d' % i, 'path': 'Inbox\\s%d.md' % i, 'dir': 'Inbox',
+                      'status': 'processing', 'sha256': sha(p), 'body_chars': 300})
+    counts = {'pending': 0, 'processing': 5, 'done': 0, 'skipped': 0, 'total': 5,
+              'pending_articles': 0, 'blocked': 0}
+    man = {'schema': 4, 'dd_version': 'v4', 'generated_at': '2026-12-18T00:00:00+08:00', 'root': root,
+           'allowed_dirs': ['Inbox', 'MTF', 'OverseasRules', 'ZIXUN'], 'excluded_dirs': ['X'],
+           'batch_size': 5, 'counts': counts, 'remaining': 5, 'items': items}
+    with open(os.path.join(dd, '_manifest.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(man, f, ensure_ascii=False, indent=1)
+    with open(os.path.join(dd, '_state.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump({'updated_at': '2026-12-18T00:00:00+08:00', 'dd_version': 'v4', 'counts': counts,
+                   'remaining': 5, 'batches_completed': 0, 'last_batch': [],
+                   'next_batch': [it['slug'] for it in items], 'blocked_slugs': []}, f, ensure_ascii=False)
+    with open(os.path.join(dd, 'a.dd.md'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('# 1. 执行摘要\n\nfixture report\n')
+    with open(os.path.join(dd, '_data', 's1.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump({'slug': 's1'}, f)
+    with open(os.path.join(dd, '_attempts', 's1.log'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('[fixture] GATE PASS\n')
+    with open(os.path.join(dd, '_tools', 'dd_pipeline.py'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('# fixture pipeline\n')
+    with open(os.path.join(dd, '_tools', 'make_b1_specs.py'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('# ' + 'x' * 80 + '\n')
+    with open(os.path.join(dd, '_work', 'spec_b1_1.json'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('{}')
+    with open(os.path.join(dd, '_work', 'b1_i1.py'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('# helper\n')
+    with open(os.path.join(dd, '_evals', 'baseline.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump({'generated_at': '2026-12-18T00:00:00+08:00', 'articles_done': 0, 'hard_checks': 0,
+                   'hard_passed': 0, 'hard_failed': 0, 'mean_provenance': 1.0,
+                   'mean_primary_source': 0.5, 'axes': {}}, f)
+    meta = os.path.join(dd, '_meta')
+    with open(os.path.join(dd, '_REUSE_WORKFLOW_PLAN.md'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('# plan fixture\n\n> 文档编号：%s\n> 状态：fixture\n' % PLAN_VERSION)
+    cfg = {'schema': 'dd_workflow_config_v1', 'version': 'v5-fixture', 'plan_version': PLAN_VERSION,
+           'artifacts': {'phase_status': '_DD_Reports/_meta/phase_status.json',
+                         'baseline_snapshot': '_DD_Reports/_meta/baseline_v4_snapshot.json',
+                         'p0_verify': '_DD_Reports/_meta/verify/P0_VERIFY.json'},
+           'pilot': {'live_pilot_batch': 46}}
+    with open(os.path.join(meta, 'workflow_config.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(cfg, f, ensure_ascii=False, indent=1)
+    status = {'schema': 'dd_phase_status_v1', 'plan_version': PLAN_VERSION, 'active_phase': 'P2',
+              'phases': {'P0': 'completed', 'P1': 'completed', 'P2': 'not_started'},
+              'updated_at': '2026-12-18T00:00:00+08:00'}
+    with open(os.path.join(meta, 'phase_status.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(status, f, ensure_ascii=False, indent=1)
+    for ph in ('P0', 'P1'):
+        with open(os.path.join(meta, 'verify', '%s_VERIFY.json' % ph), 'w', encoding='utf-8', newline='\n') as f:
+            json.dump({'schema': 'verify', 'all_pass': True, 'passed': 1, 'total': 1}, f)
+    with open(os.path.join(meta, 'batch_plans', 'b45.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump({'batch': 45, 'policy': 'v4', 'slugs': ['s%d' % i for i in range(1, 6)]}, f, ensure_ascii=False)
+    return root

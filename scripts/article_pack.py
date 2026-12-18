@@ -30,7 +30,7 @@ from urllib.parse import urlparse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import dd_dir, resolve_root, sha256_file  # noqa: E402
 
-PACK_VERSION = "v1"
+PACK_VERSION = "v1.1"
 SCHEMA = "article_pack_v1"
 PACK_MD_BUDGET = 12000
 EXCLUDED = {"x"}
@@ -117,7 +117,7 @@ def split_frontmatter(text):
         import yaml
         fm = yaml.safe_load(raw) if raw.strip() else {}
     except Exception as e:  # noqa: BLE001
-        fm = {"_raw": raw, "_parse_error": "%s: %s" % (type(e).__name__, e)}
+        fm = {"_raw": raw, "_parse_error": str(e)}
     if fm is None:
         fm = {}
     if not isinstance(fm, dict):
