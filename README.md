@@ -10,7 +10,7 @@ article pack、零 token 复用预筛、复用资产卡与索引、`reuse_spec_v
 （固定调用 `longform-to-skill` v1.4.7，三闸门 + A/B 实测）、知识图谱 / 本体 v0.1（JSONL +
 JSON-LD + `complements` 裁决）、Token/成本账本与 11 项闭环审计。
 
-- **当前版本**：`0.2.0`（2026-12-18；v4 底座 + v5 复用智能层 P0–P6 / G0–G5 全过）
+- **当前版本**：`0.2.1`（2026-12-22；在 0.2.0 之上做全队列运维硬化：`extract` 非微信页面字段修复 + E21，新增批次运维与可复现安装参考）
 - **许可证**：Apache License 2.0（见 `LICENSE`、`NOTICE`）
 - **Skill 入口**：`SKILL.md`（Claude Code / OpenCode / Agent Skills 兼容；`name: wechat-clipping-dd`）
 - **检索关键词 / Topics**：wechat-clipping-dd、公众号剪藏、微信文章尽调、Obsidian Clippings、批量尽调、
@@ -48,8 +48,8 @@ JSON-LD + `complements` 裁决）、Token/成本账本与 11 项闭环审计。
 - **11 项闭环审计**：`workflow_audit.py` 在原有 7 项（新增内容 / 去重 / 复盘 / 技能迭代 / 交接 /
   Evals / review-revision）之上增加：复用层完整性、Skill 产物证据、图谱完整性、Token/成本回归；
   `batch_close.py` 在收尾中自动刷新复用与图谱增量并执行 11 项审计。
-- **Evals**：`evals/run_evals.py` 共 20 项（E1–E20），覆盖 schema、reuse、skill pipeline、graph、
-  11 项审计与 `dd_eval` 幂等性。
+- **Evals**：`evals/run_evals.py` 共 21 项（E1–E21），覆盖 schema、reuse、skill pipeline、graph、
+  11 项审计、`dd_eval` 幂等性与非微信页面 extract 字段完整性。
 
 ## 快速开始
 
@@ -58,7 +58,7 @@ JSON-LD + `complements` 裁决）、Token/成本账本与 11 项闭环审计。
 export DD_ROOT=/path/to/Clippings        # Windows PowerShell: $env:DD_ROOT='F:\...\Clippings'
 # 或所有命令加 --root
 
-# 1) 回归测试（20 项）
+# 1) 回归测试（21 项）
 python -I evals/run_evals.py
 
 # 2) 尽调主流程
@@ -84,17 +84,25 @@ Skill 蒸馏（接入 `longform-to-skill` v1.4.7）与图谱裁决的详细流�
 `references/reuse-policy.md`、`references/workflow-cadence.md`、`references/dedup-policy.md`、
 `references/eval-policy.md`。
 
+## 可复现安装与发布
+
+- 从 tag/release 获取源码（`v0.2.1`），先运行 `python -I evals/run_evals.py`（21/21），再指向自己的
+  `DD_ROOT`。
+- GitHub release 附带源码 zip/tar.gz 与可选技能 zip；安装后无需 GPU，仅需 Python 3.8+。
+- 完整步骤、确定性边界与最低检查单见 `references/reproducibility.md`；长队列批次运维见
+  `references/batch-operations.md`。
+
 ## 目录结构
 
 ```
 SKILL.md                   Agent Skills 入口（触发说明、流程契约、许可证与署名）
 README.md                  本文件（GitHub / API 检索入口）
 LICENSE / NOTICE           Apache-2.0 全文 + 版权/署名/第三方工具声明
-VERSION / CHANGELOG.md     版本 0.2.0 与阶段变更记录
+VERSION / CHANGELOG.md     版本 0.2.1 与阶段变更记录
 scripts/                   可部署脚本（见下表）
 schemas/                   dd_spec / reuse_spec / graph 的 JSON Schema 草案
-references/                复用政策、去重政策、Eval 策略、运营节奏等参考文档
-evals/                     20 项回归评测（E1–E20）与 golden cases
+references/                复用政策、去重政策、Eval 策略、运营节奏、批次运维、可复现安装等参考文档
+evals/                     21 项回归评测（E1–E21）与 golden cases
 tests/                     夹具构造（fixtures.py）与样例（schema_samples.py）
 ```
 
@@ -127,9 +135,9 @@ tests/                     夹具构造（fixtures.py）与样例（schema_sampl
 
 ## 评测与验收
 
-- `python -I evals/run_evals.py`：**20/20 PASS**（schema 拒收缺字段/非法值、增量 triage、去重幂等、
+- `python -I evals/run_evals.py`：**21/21 PASS**（schema 拒收缺字段/非法值、增量 triage、去重幂等、
   metrics 可复算、X 边界零泄漏、plan consistency、reuse roundtrip、skill pipeline、graph roundtrip、
-  11 项审计与 dd_eval 幂等）。
+  11 项审计、dd_eval 幂等与非微信页面 extract 字段完整性）。
 - `python scripts/workflow_audit.py --root <vault>`：**11/11 PASS**；`manual_review_status` 保持真实 `pending`。
 - `python scripts/goal_verify.py --root <vault>`：14/14 PASS（P0–P6/G0–G5、verify 记录、版本/标签、工具同步、审计、交接）。
 

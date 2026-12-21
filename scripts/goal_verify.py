@@ -59,7 +59,7 @@ def main(argv=None):
     ap.add_argument("--root", default=os.environ.get("DD_ROOT") or os.getcwd())
     ap.add_argument("--skill-dir", default=os.environ.get("WCDD_SKILL_DIR") or DEFAULT_SKILL_DIR)
     ap.add_argument("--static-only", action="store_true", help="skip command suites (fixtures)")
-    ap.add_argument("--require-tag", action="store_true", help="require git tag v0.2.0 at HEAD")
+    ap.add_argument("--require-tag", action="store_true", help="require git tag v<VERSION> at HEAD")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
 
@@ -67,6 +67,7 @@ def main(argv=None):
     dd = root / "_DD_Reports"
     meta = dd / "_meta"
     sk = Path(args.skill_dir)
+    final_version = (sk / "VERSION").read_text(encoding="utf-8").strip() if (sk / "VERSION").exists() else FINAL_VERSION
     checks = []
 
     def add(cid, name, ok, evidence):
@@ -134,9 +135,9 @@ def main(argv=None):
     ver = (sk / "VERSION").read_text(encoding="utf-8").strip() if (sk / "VERSION").exists() else ""
     changelog = (sk / "CHANGELOG.md").read_text(encoding="utf-8") if (sk / "CHANGELOG.md").exists() else ""
     heads = re.findall(r"^##\s+(\S+)", changelog, re.M)
-    ver_in_changelog = FINAL_VERSION in [h.split(" - ")[0].lstrip("v") for h in heads]
-    add("GV-05", "skill VERSION is sealed at 0.2.0 and listed in CHANGELOG",
-        ver == FINAL_VERSION and ver_in_changelog, "VERSION=%r changelog_heads=%s" % (ver, heads[:4]))
+    ver_in_changelog = final_version in [h.split(" - ")[0].lstrip("v") for h in heads]
+    add("GV-05", "skill VERSION is sealed at %s and listed in CHANGELOG" % final_version,
+        ver == final_version and ver_in_changelog, "VERSION=%r changelog_heads=%s" % (ver, heads[:4]))
 
     # ---------- static: _tools byte-sync with skill scripts ----------
     tools = dd / "_tools"
@@ -170,7 +171,7 @@ def main(argv=None):
     if args.require_tag:
         rt = run(["git", "-C", sk, "tag", "--points-at", "HEAD"])
         tags = (rt.stdout or "").split()
-        add("GV-08", "git tag v0.2.0 points at HEAD", rt.returncode == 0 and ("v" + FINAL_VERSION) in tags,
+        add("GV-08", "git tag v%s points at HEAD" % final_version, rt.returncode == 0 and ("v" + final_version) in tags,
             "tags_at_head=%s" % tags[:6])
 
     # ---------- suites (skipped in static-only fixture mode) ----------

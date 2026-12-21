@@ -9,8 +9,8 @@ description: >-
   zero-token reuse prescreening, reuse asset cards and index, dd_spec_v5 /
   reuse_spec_v5, longform-to-skill distillation (vendor v1.4.7, three gates +
   A/B evals), knowledge graph / ontology v0.1 (nodes, edges, JSON-LD,
-  complements adjudication), token/cost ledger, 11-item workflow audit and
-  batch_close integration. Triggers include 公众号剪藏、微信文章尽调、Obsidian Clippings、
+  complements adjudication), token/cost ledger, 11-item workflow audit,
+  batch_close integration, batch operations and reproducible installs. Triggers include 公众号剪藏、微信文章尽调、Obsidian Clippings、
   批量尽调、可续跑、事实核查、三轴、证据轴、溯源、Evals、去重、定期复盘、定期交接、
   技能迭代、review-revision、新增内容、工作流复盘、复用资产卡、复用层、预筛、Skill 蒸馏、
   知识图谱、本体、互补关系、11 项审计、成本回归、token 治理。Apache-2.0; non-author
@@ -49,7 +49,7 @@ Skill 蒸馏、知识图谱、11 项闭环审计）。**脚本输出是权威**�
 
 ```bash
 export DD_ROOT=/path/to/Clippings        # Windows: set DD_ROOT=F:\...\Clippings
-python -I evals/run_evals.py             # 20 项回归（E1–E20）
+python -I evals/run_evals.py             # 21 项回归（E1–E21）
 python scripts/dd_pipeline.py triage --diff
 python scripts/dd_pipeline.py next --n 5
 # v4 每篇：prepare → probe → extract → seed → 写 spec → build_report → gate → note
@@ -154,12 +154,13 @@ reviewer/时间，自动任务只负责扫描、留痕、门禁，禁止伪造�
 
 参考文档：`references/reuse-policy.md`（复用与许可决策）、`references/eval-policy.md`（评测与门禁）、
 `references/dedup-policy.md`（去重口径）、`references/workflow-cadence.md`（运营节奏）、
-`references/dd-spec-prompt.md`（`dd_spec_v5` 撰写约束）。
+`references/dd-spec-prompt.md`（`dd_spec_v5` 撰写约束）、`references/batch-operations.md`
+（长队列批次运维与常见 lint 错误）、`references/reproducibility.md`（安装、验收与确定性边界）。
 
 ## 自检与迭代
 
 改动规则必须走：记录问题 → 最小改动 → 新增/更新 `evals/` 用例 → `python -I evals/run_evals.py`
-全 PASS（当前 20/20）→ before/after 对比 → 升版并在 CHANGELOG 记录 → 同步部署副本。禁止无回测
+全 PASS（当前 21/21）→ before/after 对比 → 升版并在 CHANGELOG 记录 → 同步部署副本。禁止无回测
 变更、禁止覆盖旧版。
 
 ## 许可证与署名（Apache-2.0，重要）

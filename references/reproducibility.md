@@ -1,0 +1,89 @@
+# 可复现安装与产出（Reproducibility）
+
+目标：其他用户从 GitHub 安装同一版本后，能复现同一质量门槛的尽调产出。质量由**门禁与证据规则**
+保证，而不是由某个模型的随机输出保证。
+
+## 1. 获取与安装
+
+```bash
+# 源码包（tag / release asset）
+git clone https://github.com/lachowkinman-bot/wechat-clipping-dd.git
+cd wechat-clipping-dd
+git checkout v0.2.1        # 或下载对应 release 的源码 zip
+python -I evals/run_evals.py   # 期望 RESULT: 21/21 PASS
+```
+
+- Python 3.8+，标准库必需；网络探测与原文解析需要 `requests`、`PyYAML`。
+- 可选 Node.js：仅 `skill_pipeline.py` 的 longform-to-skill vendor 步骤与图谱 vendor 脚本需要。
+- 无需 GPU；本技能不做模型推理。
+
+把技能目录接入 agent 的 skills 路径（例如 `~/.claude/skills/`、`~/.codex/skills/`、
+OpenCode 的 skills 目录），或直接在仓库内运行脚本。
+
+## 2. 准备尽调库
+
+```bash
+export DD_ROOT=/path/to/Clippings       # Windows: $env:DD_ROOT='F:\...\Clippings'
+python scripts/dd_pipeline.py triage --diff
+python scripts/dd_pipeline.py next --n 5
+```
+
+允许目录：`Inbox`、`MTF`、`OverseasRules`、`ZIXUN` 与根目录 `*.md`。被排除的目录严格零读取、
+零引用、零修改。
+
+## 3. 跑一批
+
+```bash
+# 每篇：prepare → probe → extract → seed
+#      → article_pack.py + evidence_registry.py
+#      → dd_spec_v5 + reuse_spec_v5
+#      → spec_lint.py → build_report.py → gate → note → reuse_build.py
+python scripts/batch_close.py --root "$DD_ROOT"
+python scripts/baseline_v4.py --root "$DD_ROOT" --write --rebase --reason "..."
+python scripts/handoff_gen.py --root "$DD_ROOT" --check
+```
+
+批次运维细节（并发边界、staging、X 壳页、常见 lint 错误、Windows 文件锁、成本账本）见
+`batch-operations.md`。
+
+## 4. 完整验收
+
+```bash
+python scripts/dd_eval.py --root "$DD_ROOT" --json
+python scripts/workflow_audit.py --root "$DD_ROOT" --json     # 11/11 PASS
+python scripts/reuse_eval.py --root "$DD_ROOT" --json         # 8/8
+python scripts/graph_eval.py --root "$DD_ROOT" --json         # 10/10
+python -I evals/run_evals.py                                   # 21/21
+python scripts/plan_lint.py --root "$DD_ROOT" --require-tag --check-handoff
+python scripts/baseline_v4.py --root "$DD_ROOT" --check --json
+python scripts/handoff_gen.py --root "$DD_ROOT" --check
+python scripts/goal_verify.py --root "$DD_ROOT" --json
+```
+
+验收通过的标准：队列 `pending=0`、`processing=0`、`blocked=0`、
+`unique_done == unique_total`；`triage --diff` 为 0；各套件全 PASS；`manual_review_status`
+仍为真实 `pending`。
+
+## 5. 哪些是确定性的，哪些不是
+
+- **确定性**：triage/dedup/sha、metrics 复算、schema 校验、blocked 绑定、report 结构、
+  成本账本字段、基线快照、handoff 块、eval 套件。
+- **依赖外部网络**：原文可访问性、外链 HTTP 状态、Wayback 快照、验证码/登录壳页。同样的 URL
+  在不同时间可能得到不同状态；因此必须记录真实状态与降级等级，而不是假定成功。
+- **依赖内容判断**：三轴评级、摘要、复用卡文字。不同执行者可能措辞不同，但必须满足同一组硬规则：
+  单源不得事实轴绿；无法判定必须绑定 blocked 与真实 attempts；不得伪造访问。
+
+## 6. 可复现产出的最低检查单
+
+- [ ] `VERSION` 与 release/tag 一致，`CHANGELOG` 有对应条目。
+- [ ] `python -I evals/run_evals.py` 全 PASS。
+- [ ] 每篇 dd_spec ≤ 8,192 B，批次总计 ≤ 60,000 B。
+- [ ] 每批成本行齐全且不超预算。
+- [ ] `workflow_audit` 11/11、`reuse_eval` 8/8、`graph_eval` 10/10。
+- [ ] `baseline_v4 --check` OK、`handoff_gen --check` fresh。
+- [ ] `goal_verify` 全过，`manual_review_status` 未被伪造。
+
+## 7. 发布包内容
+
+GitHub release（tag `v0.2.1`）包含：GitHub 自动生成的源码 zip/tar.gz，以及可选附加的
+`wechat-clipping-dd-0.2.1.zip`。安装后先跑 evals，再按本文件连接自己的剪藏库。

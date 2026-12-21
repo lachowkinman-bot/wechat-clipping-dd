@@ -840,7 +840,7 @@ def cmd_extract(args):
            "fetched_at": best["accessed_at"], "http": best["http"],
            "evidence_kind": "primary_page", "platform": it["platform"],
            "parse_ok": False, "title": "", "account": "", "author": "",
-           "published": "", "text": "", "text_chars": 0, "images": 0}
+           "published": "", "text": "", "text_chars": 0, "images": 0, "deleted": False}
     if "mp.weixin.qq.com" in (best["final"] or best["url"]):
         wx = parse_wechat(html_text)
         src.update(wx)

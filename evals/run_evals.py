@@ -750,6 +750,38 @@ def e20():
         sum(bool(c) for c in checks), len(checks), len(files2), g1 == g2)
 
 
+# ---------------- E21 extract non-WeChat page: source.json must carry `deleted` and exit 0
+def e21():
+    root = build_pack_vault()
+    dp = SCRIPTS / 'dd_pipeline.py'
+    dd = os.path.join(root, '_DD_Reports')
+    work = os.path.join(dd, '_work')
+    man_p = os.path.join(dd, '_manifest.json')
+    man = json.load(open(man_p, encoding='utf-8'))
+    it = next(x for x in man['items'] if x['slug'] == 'long')
+    it['platform'] = 'web'
+    json.dump(man, open(man_p, 'w', encoding='utf-8', newline='\n'), ensure_ascii=False, indent=1)
+    cache_rel = '_DD_Reports/_cache/long.html'
+    cache_abs = os.path.join(root, '_DD_Reports', '_cache', 'long.html')
+    with open(cache_abs, 'w', encoding='utf-8', newline='\n') as f:
+        f.write('<html><head><title>Long Web Page</title></head><body><p>EXTRACT-MARKER 正文可读。</p></body></html>')
+    probe = {"slug": "long", "probed_at": "2026-12-15T10:00:00+08:00", "results": [
+        {"url": "https://example.com/long", "accessed_at": "2026-12-15T10:00:00+08:00", "http": 200,
+         "status": "ok", "final": "https://example.com/long", "bytes": 120, "title": "Long Web Page",
+         "blocked": False, "error": None, "cache": cache_rel, "basis": "live", "elapsed_ms": 10,
+         "wayback": {"url": "https://web.archive.org/cdx/long", "target": "https://example.com/long",
+                     "accessed_at": "2026-12-15T10:00:00+08:00", "status": "ok", "http": 200,
+                     "snapshots": 0, "first": None, "last": None, "error": None}}]}
+    with open(os.path.join(work, 'long.probe.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(probe, f, ensure_ascii=False, indent=1)
+    r = run([PY, dp, 'extract', 'long'], env=dict(ENV, DD_ROOT=root))
+    sp = os.path.join(work, 'long.source.json')
+    src = json.load(open(sp, encoding='utf-8')) if os.path.exists(sp) else {}
+    checks = [r.returncode == 0, src.get('parse_ok') is True, src.get('deleted') is False,
+              'EXTRACT-MARKER' in (src.get('text') or ''), src.get('title') == 'Long Web Page']
+    return all(checks), '%d/%d checks rc=%d' % (sum(bool(c) for c in checks), len(checks), r.returncode)
+
+
 # ---------------- E15 P2 dd_spec_v5 expand + build_report v4-compatible render
 def e15():
     root = build_dd_spec_vault()
@@ -811,6 +843,7 @@ case('E17', 'P4 skill pipeline prepare/verify/finalize', e17)
 case('E18', 'P5 graph build + eval roundtrip', e18)
 case('E19', 'P6 11-item audit new checks 8-11', e19)
 case('E20', 'dd_eval idempotent snapshot', e20)
+case('E21', 'extract non-WeChat page keeps source fields', e21)
 
 passed = sum(1 for x in RESULTS if x['ok'])
 print('\nRESULT: %d/%d PASS' % (passed, len(RESULTS)))

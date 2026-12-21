@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.2.1 - 2026-12-22
+
+Full-queue operational hardening after a 180-batch run (before/after recorded):
+
+- **Fix `dd_pipeline.py extract`**: the non-WeChat branch wrote `source.json` without a `deleted`
+  key, then the summary print raised `KeyError: 'deleted'` and exited 1 even though extraction
+  succeeded. `deleted: False` is now initialised for every source; WeChat parsing still overwrites it
+  from the page. Before: `rc=1 KeyError deleted`; after: `rc=0`, `parse_ok=true`, text/title kept.
+- **E21 added** (`extract non-WeChat page keeps source fields`, 5 checks): a non-WeChat cached page
+  must exit 0 and persist `parse_ok`, `deleted`, text and title. Evals **20/20 → 21/21 PASS**
+  (RED first: 20/21 with E21 failing `3/5 checks rc=1`; GREEN after the fix: `5/5 checks rc=0`).
+- **Fix `goal_verify.py` version seal**: `GV-05`/`GV-08` compared against a hardcoded `0.2.0`, so any
+  later release failed its own DoD verifier. The expected version now comes from the skill
+  `VERSION` file (help text generic `v<VERSION>`). Before: `VERSION='0.2.1'` → GV-05 FAIL;
+  after: 13/13 PASS.
+- **New reference `references/batch-operations.md`**: concurrency boundary (preparation can run in
+  parallel, close must be sequential), `_reuse/_specs` vs staging directories, X login/JS-shell
+  degradation-B procedure, common `spec_lint` rejections and exact fixes (reuse_mode enum,
+  source_refs ≤ 12, `P72-P80` ranges, blocked_ref equality, literal excluded path, source_sha),
+  Windows `WinError 5` retry, cost-ledger fields, final gate order.
+- **New reference `references/reproducibility.md`**: install from tag/release, dependencies,
+  batch/full-queue commands, full acceptance suite, deterministic vs network-dependent steps,
+  minimum reproducibility checklist, release package contents.
+- README/SKILL description updated for batch operations and reproducible installs; references
+  indexed. No rule or threshold change; `article_pack`, `spec_lint`, `gate`, `dd_eval` semantics
+  unchanged.
+
 ## 0.2.0 - 2026-12-18
 
 Final v5 reuse-intelligence release (P0–P6, G0–G5 passed; evals 20/20):
