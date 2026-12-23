@@ -9,8 +9,9 @@
 # 源码包（tag / release asset）
 git clone https://github.com/lachowkinman-bot/wechat-clipping-dd.git
 cd wechat-clipping-dd
-git checkout v0.2.1        # 或下载对应 release 的源码 zip
-python -I evals/run_evals.py   # 期望 RESULT: 21/21 PASS
+git checkout v0.3.0        # 或下载对应 release 的源码 zip
+python scripts/env_probe.py --json
+python -I evals/run_evals.py   # 期望 RESULT: 28/28 PASS
 ```
 
 - Python 3.8+，标准库必需；网络探测与原文解析需要 `requests`、`PyYAML`。
@@ -23,7 +24,7 @@ OpenCode 的 skills 目录），或直接在仓库内运行脚本。
 ## 2. 准备尽调库
 
 ```bash
-export DD_ROOT=/path/to/Clippings       # Windows: $env:DD_ROOT='F:\...\Clippings'
+export DD_ROOT=/path/to/Clippings       # Windows PowerShell: $env:DD_ROOT="$HOME\Clippings"
 python scripts/dd_pipeline.py triage --diff
 python scripts/dd_pipeline.py next --n 5
 ```
@@ -38,6 +39,7 @@ python scripts/dd_pipeline.py next --n 5
 #      → article_pack.py + evidence_registry.py
 #      → dd_spec_v5 + reuse_spec_v5
 #      → spec_lint.py → build_report.py → gate → note → reuse_build.py
+python scripts/route_task.py --task batch --json     # T3 批次路由
 python scripts/batch_close.py --root "$DD_ROOT"
 python scripts/baseline_v4.py --root "$DD_ROOT" --write --rebase --reason "..."
 python scripts/handoff_gen.py --root "$DD_ROOT" --check
@@ -53,11 +55,13 @@ python scripts/dd_eval.py --root "$DD_ROOT" --json
 python scripts/workflow_audit.py --root "$DD_ROOT" --json     # 11/11 PASS
 python scripts/reuse_eval.py --root "$DD_ROOT" --json         # 8/8
 python scripts/graph_eval.py --root "$DD_ROOT" --json         # 10/10
-python -I evals/run_evals.py                                   # 21/21
+python -I evals/run_evals.py                                   # 28/28
+python scripts/review_packet.py --root "$DD_ROOT" --json       # 确定性自审 packet
 python scripts/plan_lint.py --root "$DD_ROOT" --require-tag --check-handoff
 python scripts/baseline_v4.py --root "$DD_ROOT" --check --json
 python scripts/handoff_gen.py --root "$DD_ROOT" --check
-python scripts/goal_verify.py --root "$DD_ROOT" --json
+python scripts/goal_verify.py --root "$DD_ROOT" --new-user --json   # 新用户验收（无作者 P0-P6 依赖）
+python scripts/goal_verify.py --root "$DD_ROOT" --json               # 作者 vault 自动进入作者 DoD 模式
 ```
 
 验收通过的标准：队列 `pending=0`、`processing=0`、`blocked=0`、
@@ -85,5 +89,6 @@ python scripts/goal_verify.py --root "$DD_ROOT" --json
 
 ## 7. 发布包内容
 
-GitHub release（tag `v0.2.1`）包含：GitHub 自动生成的源码 zip/tar.gz，以及可选附加的
-`wechat-clipping-dd-0.2.1.zip`。安装后先跑 evals，再按本文件连接自己的剪藏库。
+GitHub release（tag `v0.3.0`）包含：GitHub 自动生成的源码 zip/tar.gz，以及可选附加的
+`wechat-clipping-dd-0.3.0.zip`。安装后先跑 env_probe 与 evals，再按本文件连接自己的剪藏库；
+未获确认前仅发布候选包（`v0.3.0-rc.1`），不推送远端 tag/release。

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.0 - 2026-12-23
+
+Skill iteration review v3 (minor: new runtime/governance capabilities; no breaking spec/report changes):
+
+- **Environment probe** `scripts/env_probe.py`: writes `_DD_Reports/_work/env-report.json` (OS/shell/Python/deps/node/git/gh/network/permissions/path encoding/timezone/first_run) with 0.5s network probe and offline-safe hints; unavailable/offline probes explicitly carry `status: NOT_COLLECTED` (`mode: not_probed` for `WCDD_ENV_NO_NETWORK=1`). E22 added (RED first missing script, GREEN 10/10 checks).
+- **Task routing** `scripts/route_task.py`: deterministic T0–T3 tiers, recipe, budgets (T0 LLM=0; T1 8,192 B; T2 16,384 B; T3 40 calls/60,000 B), mismatch reporting, guardrails. `references/task-routing.md`; E24 added.
+- **Review packet** `scripts/review_packet.py`: writes `_meta/review_packet.md/.json` with evidence index, repro commands, env lock, deterministic self-review labelled 「自审（确定性）·未达独立审计强度」, risk samples, `cross_review=not_performed`, manual pending; never claims third-party audit. It ingests `_DD_Reports/_meta/golden_benchmark.json` (`dd_golden_benchmark_v1`, `basis=measured_golden_replay`) into `token_report.golden_benchmark`; when absent the field is `NOT_COLLECTED`. Revision records read the tail of `goal_log.jsonl` so latest entries survive logs >60k chars. `references/review-revision-policy.md`; E25 added and extended to 15/15 checks (golden benchmark ingestion + goal_log tail).
+- **goal_verify decoupling**: auto-locates skill dir, reads `VERSION` dynamically, splits author DoD (`--author-dod`/auto when phase_status exists) from new-user acceptance (`--new-user`, NU-01..NU-11) which has no P0–P6/goal_state/P4_VERIFY dependency. Removed hardcoded `DEFAULT_SKILL_DIR`/`FINAL_VERSION` from `goal_verify.py`, `baseline_v4.py`, `plan_lint.py`. E23 added (new-user fixture + forged/missing-report negatives).
+- **Cache schema_version**: `article_pack.py` adds `schema_version=1` and cache key `source_sha256 + pack_version + schema_version`; stale cache auto-rebuilds. E27 added.
+- **Serialization**: `batch_close.py` acquires `_meta/pipeline.lock` (fails fast on concurrent close); `common.dump_json` writes via tmp+`os.replace` with WinError 5/32 retries. E28 added.
+- **Rename resilience**: `plan_lint.py` PL-7 now accepts historical batch-plan slugs absent from the manifest only when an archived `<slug>.dd.md` + `_data/<slug>.json` pair remains (for externally renamed/deleted source files); missing archived output still fails. E13 extended (no eval count change). External triage of renamed/new clippings remains canonical (no hand-edited manifest).
+- **Docs/manifests**: `references/script-manifests.md` covers all 26 scripts; `evals/README.md` now lists all 28 evals; docs consistency test E26 checks VERSION/CHANGELOG/README/eval table/script manifest/no absolute paths/no stale 20/20. Fixed stale eval counts in batch-operations/reproducibility/README/SKILL.
+- **Migration/rollback**: `references/migration-rollback.md` documents 0.2.x→0.3.x compat, backup, upgrade, rollback drill; no historical reports/ledgers modified.
+- Evals **21/21 → 28/28** (E22–E28 six new + E21 retained); baseline_v4/plan_lint/goal_verify unaffected for author vault after tool sync. Release candidate `v0.3.0-rc.1` built locally; remote push/tag/release awaits explicit user confirmation.
+
 ## 0.2.1 - 2026-12-22
 
 Full-queue operational hardening after a 180-batch run (before/after recorded):

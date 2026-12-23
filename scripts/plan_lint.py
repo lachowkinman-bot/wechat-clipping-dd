@@ -25,7 +25,7 @@ from pathlib import Path
 
 PLAN_VERSION_RE = re.compile(r"文档编号：\s*(DD-REUSE-PLAN-v[0-9A-Za-z.\-]+)")
 VERSION_RE = re.compile(r"^(\d+\.\d+\.\d+(?:-[0-9A-Za-z.\-]+)?)$")
-DEFAULT_SKILL_DIR = r"C:\Users\Kinman\.agents\skills\wechat-clipping-dd"
+DEFAULT_SKILL_DIR = str(Path(__file__).resolve().parent.parent)
 
 
 def load(p):
@@ -119,7 +119,9 @@ def main(argv=None):
             batch_problems.append("%s has no slugs" % bp.name)
         for s in slugs:
             if s not in manifest_slugs:
-                batch_problems.append("%s: slug not in manifest: %s" % (bp.name, s[:40]))
+                archived = (dd / (s + ".dd.md")).exists() and (dd / "_data" / (s + ".json")).exists()
+                if not archived:
+                    batch_problems.append("%s: slug not in manifest: %s" % (bp.name, s[:40]))
         if b.get("policy") not in ("v4", "v5"):
             batch_problems.append("%s: policy must be v4 or v5" % bp.name)
     b45 = batch_slugs.get("b45")
@@ -133,7 +135,8 @@ def main(argv=None):
             inter = batch_slugs[names[i]] & batch_slugs[names[j]]
             if inter:
                 overlap.append("%s∩%s=%d" % (names[i], names[j], len(inter)))
-    add("PL-7", "batch plans do not overlap", not overlap and not batch_problems,
+    add("PL-7", "batch plans do not overlap (archived report/data allowed for renamed/deleted source slugs)",
+        not overlap and not batch_problems,
         "; ".join(overlap + batch_problems) if (overlap or batch_problems) else "%d batch plans" % len(batch_slugs))
 
     # ---------- F: frozen v4 data baseline still recomputes ----------

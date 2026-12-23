@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """Deterministic eval suite for wechat-clipping-dd. Run: python -I evals/run_evals.py"""
-import copy, difflib, hashlib, json, os, shutil, subprocess, sys
+import copy, difflib, hashlib, json, os, re, shutil, subprocess, sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -11,8 +11,8 @@ sys.path.insert(0, str(SCRIPTS))
 sys.path.insert(0, str(SKILL / 'tests'))
 from common import canon_url, clean_body                     # noqa: E402
 from fixtures import (build_baseline_vault, build_dd_spec_vault, build_dedup_vault, build_goal_vault,  # noqa: E402
-                      build_graph_vault, build_pack_vault, build_plan_vault, build_reuse_vault, build_skill_vault,
-                      build_triage_vault, fresh, sha, write_clip)
+                      build_graph_vault, build_new_user_vault, build_pack_vault, build_plan_vault,
+                      build_reuse_vault, build_skill_vault, build_triage_vault, fresh, sha, write_clip)
 from dd_eval import recompute_metrics                         # noqa: E402
 from schema_samples import (invalid_cases, valid_dd_spec, valid_graph_edge,  # noqa: E402
                             valid_graph_node, valid_reuse_spec)
@@ -419,6 +419,12 @@ def e13():
     checks.append(r.returncode == 1 and failed('PL-3'))
     open(stp, 'w', encoding='utf-8', newline='\n').write(st_text)
 
+    # historical plan slug without manifest entry or archived report/data must fail PL-7
+    b47 = os.path.join(meta, 'batch_plans', 'b47.json')
+    json.dump({'batch': 47, 'policy': 'v5', 'slugs': ['missing-ghost']}, open(b47, 'w', encoding='utf-8'), ensure_ascii=False)
+    r, j = lint()
+    checks.append(r.returncode == 1 and failed('PL-7'))
+    os.remove(b47)
     # overlapping batch plans (b46 reuses a b45 slug)
     b46 = os.path.join(meta, 'batch_plans', 'b46.json')
     json.dump({'batch': 46, 'policy': 'v5', 'slugs': ['s5']}, open(b46, 'w', encoding='utf-8'), ensure_ascii=False)
@@ -844,6 +850,221 @@ case('E18', 'P5 graph build + eval roundtrip', e18)
 case('E19', 'P6 11-item audit new checks 8-11', e19)
 case('E20', 'dd_eval idempotent snapshot', e20)
 case('E21', 'extract non-WeChat page keeps source fields', e21)
+
+
+# ---------------- E22 env_probe
+def e22():
+    root = build_pack_vault()
+    ep = SCRIPTS / 'env_probe.py'
+    env = dict(ENV, WCDD_ENV_NO_NETWORK='1')
+    r = run([PY, ep, '--root', root, '--json'], env=env)
+    j = first_json(r.stdout)
+    rp = os.path.join(root, '_DD_Reports', '_work', 'env-report.json')
+    checks = [r.returncode == 0, j.get('schema') == 'dd_env_probe_v1',
+              all(k in j for k in ('os', 'shell', 'python', 'dependencies', 'node', 'git', 'gh',
+                                   'network', 'permissions', 'path_encoding', 'timezone', 'first_run')),
+              j.get('first_run') is True, os.path.exists(rp),
+              j.get('permissions', {}).get('vault_detected') is True,
+              j.get('network', {}).get('mode') == 'not_probed',
+              j.get('network', {}).get('status') == 'NOT_COLLECTED']
+    r2 = run([PY, ep, '--root', root, '--json'], env=env)
+    j2 = first_json(r2.stdout)
+    checks.append(r2.returncode == 0 and j2.get('first_run') is False)
+    rep = json.load(open(rp, encoding='utf-8'))
+    checks.append(str(rep.get('python', {}).get('version', '')).startswith('%d.%d' % sys.version_info[:2]))
+    return all(checks), '%d/%d checks' % (sum(bool(c) for c in checks), len(checks))
+
+
+# ---------------- E23 new-user acceptance mode (separate from author DoD)
+def e23():
+    root = build_new_user_vault()
+    sk = os.path.join(root, '_skill')
+    gv = SCRIPTS / 'goal_verify.py'
+    r = run([PY, gv, '--root', root, '--skill-dir', sk, '--new-user', '--static-only', '--json'])
+    j = first_json(r.stdout)
+    checks = [r.returncode == 0 and j.get('all_pass') is True and j.get('mode') == 'new-user',
+              all(c['ok'] for c in j.get('checks', []))]
+    ap = os.path.join(root, '_DD_Reports', '_WORKFLOW_AUDIT.md')
+    txt = open(ap, encoding='utf-8').read()
+    open(ap, 'w', encoding='utf-8', newline='\n').write(txt.replace('**pending**', '**approved**'))
+    r2 = run([PY, gv, '--root', root, '--skill-dir', sk, '--new-user', '--static-only', '--json'])
+    j2 = first_json(r2.stdout)
+    checks.append(r2.returncode == 1 and any(c['id'] == 'NU-05' and not c['ok'] for c in j2['checks']))
+    open(ap, 'w', encoding='utf-8', newline='\n').write(txt)
+    rp = os.path.join(root, '_DD_Reports', 'newuser.dd.md')
+    os.remove(rp)
+    r3 = run([PY, gv, '--root', root, '--skill-dir', sk, '--new-user', '--static-only', '--json'])
+    j3 = first_json(r3.stdout)
+    checks.append(r3.returncode == 1 and any(c['id'] == 'NU-03' and not c['ok'] for c in j3['checks']))
+    return all(checks), '%d/%d checks' % (sum(bool(c) for c in checks), len(checks))
+
+
+# ---------------- E24 deterministic task routing
+def e24():
+    rt = SCRIPTS / 'route_task.py'
+    def call(args):
+        r = run([PY, rt] + args + ['--json'])
+        return r.returncode, first_json(r.stdout)
+    rc0, a = call(['--task', 'triage'])
+    rc1, b = call(['--task', 'single'])
+    rc2, c = call(['--task', 'single', '--body-chars', '25000'])
+    rc3, d = call(['--task', 'batch'])
+    rc4, e = call(['--task', 'triage', '--tier', 'T1'])
+    checks = [rc0 == 0 and a['auto_tier'] == 'T0' and a['llm_required'] is False and a['budget']['llm_calls'] == 0,
+              rc1 == 0 and b['auto_tier'] == 'T1' and b['budget']['dd_spec_bytes'] == 8192,
+              rc2 == 0 and c['auto_tier'] == 'T2' and c['mismatch'] is False,
+              rc3 == 0 and d['auto_tier'] == 'T3' and d['budget']['llm_output_bytes'] == 60000 and d['budget']['llm_calls'] == 40,
+              rc4 == 0 and e['selected_tier'] == 'T1' and e['mismatch'] is True,
+              'gate' in ' '.join(a['guardrails']).lower() and 'blocked' in ' '.join(a['guardrails']).lower()]
+    return all(checks), '%d/%d checks' % (sum(bool(c) for c in checks), len(checks))
+
+
+# ---------------- E25 review packet (deterministic self-review, no fake third-party audit)
+def e25():
+    root = build_new_user_vault()
+    run([PY, SCRIPTS / 'env_probe.py', '--root', root, '--json'], env=dict(ENV, WCDD_ENV_NO_NETWORK='1'))
+    r = run([PY, SCRIPTS / 'review_packet.py', '--root', root, '--json'])
+    j = first_json(r.stdout)
+    pd = os.path.join(root, '_DD_Reports', '_meta')
+    mp = os.path.join(pd, 'review_packet.md')
+    jp = os.path.join(pd, 'review_packet.json')
+    txt = open(mp, encoding='utf-8').read() if os.path.exists(mp) else ''
+    checks = [r.returncode == 0 and j.get('self_review', {}).get('passed') is True,
+              '确定性' in j.get('self_review', {}).get('label', '') and j['self_review'].get('independent_audit') is False,
+              j.get('cross_review', {}).get('status') == 'not_performed',
+              j.get('manual_review_status') == 'pending',
+              os.path.exists(mp) and os.path.exists(jp),
+              '自审（确定性）' in txt and 'not_performed' in txt,
+              '第三方已审计' not in txt and '第三方已审计' not in json.dumps(j, ensure_ascii=False),
+              isinstance((json.load(open(jp, encoding='utf-8')).get('token_report')), dict)]
+    tr0 = json.load(open(jp, encoding='utf-8')).get('token_report', {})
+    checks.append(str(tr0.get('golden_benchmark', {}).get('status', '')).startswith('NOT_COLLECTED'))
+    # golden benchmark file present -> token_report must ingest measured before/after metrics
+    gbf = os.path.join(pd, 'golden_benchmark.json')
+    sample = {
+        'schema': 'dd_golden_benchmark_v1', 'generated_at': '2026-12-23T00:00:00+08:00',
+        'fixture': {'name': 'S1-S5', 'articles': 5, 'golden_spec_bytes': 40485, 'golden_mean_bytes': 8097.0},
+        'methodology': {'basis': 'measured_golden_replay', 'live_llm_invoked': False},
+        'budget': {'within_budget': True, 'per_batch_llm_output_bytes_max': 60000,
+                   'per_article_llm_output_bytes_max': 8192},
+        'versions': {
+            '0.2.1': {'totals': {'wall_seconds_median': 1.23, 'tool_calls': 40, 'llm_calls': 0,
+                                'cache_hits': 5, 'cache_total': 10, 'success_rate': 1.0,
+                                'golden_llm_output_bytes': 40485}},
+            '0.3.0-rc.1': {'totals': {'wall_seconds_median': 1.20, 'tool_calls': 40, 'llm_calls': 0,
+                                      'cache_hits': 5, 'cache_total': 10, 'success_rate': 1.0,
+                                      'golden_llm_output_bytes': 40485}},
+        },
+        'comparison': {'budget_ok': True, 'success_ok': True, 'no_token_regression': True,
+                       'benefit_measured': True, 'benefit_vs_v4_baseline_percent': 62.24, 'verdict': 'PASS'},
+    }
+    json.dump(sample, open(gbf, 'w', encoding='utf-8'), ensure_ascii=False)
+    # goal_log >60k chars: latest revision entries must still be read from the tail
+    gl = os.path.join(pd, 'goal_log.jsonl')
+    with open(gl, 'w', encoding='utf-8', newline='\n') as f:
+        for i in range(250):
+            f.write(json.dumps({'ts': '2026-01-01T00:00:00+08:00', 'unit': 'old-%04d' % i,
+                                'action': 'x' * 300}, ensure_ascii=False) + '\n')
+        f.write(json.dumps({'ts': '2026-12-23T00:00:00+08:00', 'unit': 'latest-unit-test',
+                            'action': 'tail read'}, ensure_ascii=False) + '\n')
+    r2 = run([PY, SCRIPTS / 'review_packet.py', '--root', root, '--json'])
+    pkt2 = json.load(open(jp, encoding='utf-8'))
+    tr1 = pkt2.get('token_report', {})
+    gb = tr1.get('golden_benchmark', {})
+    txt2 = open(mp, encoding='utf-8').read()
+    checks += [r2.returncode == 0 and gb.get('status') == 'collected',
+               gb.get('basis') == 'measured_golden_replay' and gb.get('verdict') == 'PASS',
+               all(k in gb.get('versions', {}) for k in ('0.2.1', '0.3.0-rc.1')),
+               'Golden benchmark' in txt2 and 'measured_golden_replay' in txt2,
+               '第三方已审计' not in txt2,
+               'latest-unit-test' in [x.get('unit') for x in pkt2.get('revision_record', [])]]
+    return all(checks), '%d/%d checks' % (sum(bool(c) for c in checks), len(checks))
+
+
+# ---------------- E26 docs consistency: version, eval count/table, script manifests, hardcoded paths
+def e26():
+    ver = (SKILL / 'VERSION').read_text(encoding='utf-8').strip()
+    readme = (SKILL / 'README.md').read_text(encoding='utf-8')
+    changelog = (SKILL / 'CHANGELOG.md').read_text(encoding='utf-8')
+    skill_md = (SKILL / 'SKILL.md').read_text(encoding='utf-8')
+    evals_md = (SKILL / 'evals' / 'README.md').read_text(encoding='utf-8')
+    src = (HERE / 'run_evals.py').read_text(encoding='utf-8')
+    ids = re.findall(r"case\('(E\d+)'", src)
+    n = len(ids)
+    checks = [('`%s`' % ver) in readme, ('## %s' % ver) in changelog,
+              ('name: wechat-clipping-dd' in skill_md and 'description:' in skill_md),
+              all(('| %s |' % eid) in evals_md for eid in ids),
+              ('%d/%d' % (n, n)) in evals_md, ('%d/%d' % (n, n)) in readme,
+              ('%d/%d' % (n, n)) in (SKILL / 'references' / 'batch-operations.md').read_text(encoding='utf-8'),
+              ('%d/%d' % (n, n)) in (SKILL / 'references' / 'reproducibility.md').read_text(encoding='utf-8')]
+    scripts = sorted(p.name for p in (SKILL / 'scripts').glob('*.py'))
+    manifests = (SKILL / 'references' / 'script-manifests.md').read_text(encoding='utf-8') if (SKILL / 'references' / 'script-manifests.md').exists() else ''
+    checks += [bool(manifests) and all(s in manifests for s in scripts),
+               all(s in readme for s in scripts),
+               (SKILL / 'references' / 'task-routing.md').exists(),
+               (SKILL / 'references' / 'review-revision-policy.md').exists(),
+               (SKILL / 'references' / 'migration-rollback.md').exists()]
+    # hardcoded absolute paths / stale eval counts in non-historical docs/source
+    scan_files = [SKILL / 'README.md', SKILL / 'SKILL.md'] + list((SKILL / 'scripts').glob('*.py')) + \
+                 list((HERE).glob('*.py')) + list((SKILL / 'references').glob('*.md'))
+    bad_paths = []
+    stale = []
+    for p in scan_files:
+        t = p.read_text(encoding='utf-8', errors='replace')
+        if re.search(r'C:\\\\Users\\\\|F:\\\\Obsidian', t):
+            bad_paths.append(p.name)
+        if p.name != 'run_evals.py' and p.parent.name in ('references', 'evals') and '20/20' in t:
+            stale.append(p.name)
+    checks += [not bad_paths, not stale]
+    return all(checks), '%d/%d checks (evals=%d scripts=%d)' % (sum(bool(c) for c in checks), len(checks), n, len(scripts))
+
+
+# ---------------- E27 article_pack cache key includes schema_version
+def e27():
+    root = build_pack_vault()
+    ap = SCRIPTS / 'article_pack.py'
+    pj = os.path.join(root, '_DD_Reports', '_work', 'normal.pack.json')
+    r = run([PY, ap, '--root', root, '--slug', 'normal', '--json'])
+    pack = json.load(open(pj, encoding='utf-8'))
+    checks = [r.returncode == 0, pack.get('schema_version') == '1']
+    old = dict(pack)
+    old.pop('schema_version', None)
+    json.dump(old, open(pj, 'w', encoding='utf-8'))
+    r2 = run([PY, ap, '--root', root, '--slug', 'normal', '--json'])
+    j2 = first_json(r2.stdout)
+    pack2 = json.load(open(pj, encoding='utf-8'))
+    checks += [r2.returncode == 0 and j2.get('cached') is False and pack2.get('schema_version') == '1']
+    r3 = run([PY, ap, '--root', root, '--slug', 'normal', '--json'])
+    checks.append(r3.returncode == 0 and first_json(r3.stdout).get('cached') is True)
+    return all(checks), '%d/%d checks' % (sum(bool(c) for c in checks), len(checks))
+
+
+# ---------------- E28 pipeline lock + atomic json write
+def e28():
+    root = build_new_user_vault()
+    dd = os.path.join(root, '_DD_Reports')
+    lock = os.path.join(dd, '_meta', 'pipeline.lock')
+    open(lock, 'w', encoding='utf-8', newline='\n').write('pid=1\n')
+    r = run([PY, SCRIPTS / 'batch_close.py', '--root', root, '--quiet'])
+    out = (r.stdout or '') + (r.stderr or '')
+    checks = [r.returncode == 1 and 'pipeline lock exists' in out]
+    os.remove(lock)
+    # common.dump_json atomic and no tmp left
+    from common import dump_json
+    p = os.path.join(dd, '_meta', 'atomic-test.json')
+    dump_json(p, {'ok': True})
+    checks += [os.path.exists(p) and json.load(open(p, encoding='utf-8')) == {'ok': True},
+               not [f for f in os.listdir(os.path.dirname(p)) if '.tmp.' in f]]
+    return all(checks), '%d/%d checks' % (sum(bool(c) for c in checks), len(checks))
+
+
+case('E22', 'env_probe writes env-report.json', e22)
+case('E23', 'new-user goal_verify acceptance mode', e23)
+case('E24', 'deterministic task routing T0-T3', e24)
+case('E25', 'review packet deterministic self-review', e25)
+case('E26', 'docs and script-manifest consistency', e26)
+case('E27', 'article_pack cache includes schema_version', e27)
+case('E28', 'pipeline lock and atomic JSON write', e28)
 
 passed = sum(1 for x in RESULTS if x['ok'])
 print('\nRESULT: %d/%d PASS' % (passed, len(RESULTS)))

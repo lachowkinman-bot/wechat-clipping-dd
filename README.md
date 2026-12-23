@@ -10,7 +10,7 @@ article pack、零 token 复用预筛、复用资产卡与索引、`reuse_spec_v
 （固定调用 `longform-to-skill` v1.4.7，三闸门 + A/B 实测）、知识图谱 / 本体 v0.1（JSONL +
 JSON-LD + `complements` 裁决）、Token/成本账本与 11 项闭环审计。
 
-- **当前版本**：`0.2.1`（2026-12-22；在 0.2.0 之上做全队列运维硬化：`extract` 非微信页面字段修复 + E21，新增批次运维与可复现安装参考）
+- **当前版本**：`0.3.0`（2026-12-23；新增环境探测 `env_probe.py`、任务分级路由 `route_task.py`、确定性自审 `review_packet.py`、新用户验收模式与文档/脚本 manifest 一致性门，缓存键含 `schema_version`，原子写+收尾锁；28 项 Evals）
 - **许可证**：Apache License 2.0（见 `LICENSE`、`NOTICE`）
 - **Skill 入口**：`SKILL.md`（Claude Code / OpenCode / Agent Skills 兼容；`name: wechat-clipping-dd`）
 - **检索关键词 / Topics**：wechat-clipping-dd、公众号剪藏、微信文章尽调、Obsidian Clippings、批量尽调、
@@ -48,17 +48,22 @@ JSON-LD + `complements` 裁决）、Token/成本账本与 11 项闭环审计。
 - **11 项闭环审计**：`workflow_audit.py` 在原有 7 项（新增内容 / 去重 / 复盘 / 技能迭代 / 交接 /
   Evals / review-revision）之上增加：复用层完整性、Skill 产物证据、图谱完整性、Token/成本回归；
   `batch_close.py` 在收尾中自动刷新复用与图谱增量并执行 11 项审计。
-- **Evals**：`evals/run_evals.py` 共 21 项（E1–E21），覆盖 schema、reuse、skill pipeline、graph、
-  11 项审计、`dd_eval` 幂等性与非微信页面 extract 字段完整性。
+- **Evals**：`evals/run_evals.py` 共 28 项（E1–E28），覆盖 schema、reuse、skill pipeline、graph、
+  11 项审计、`dd_eval` 幂等性、非微信页面 extract、环境探测、新用户验收、任务路由、review packet、
+  文档一致性、缓存 schema_version、收尾锁与原子写。
+- **运行时与治理**：`env_probe.py` 写环境报告；`route_task.py` 确定性 T0–T3 路由与预算；
+  `review_packet.py` 生成带「确定性自审·未达独立审计强度」标签的 review packet；`goal_verify.py`
+  自动区分作者 DoD 与新用户验收。
 
 ## 快速开始
 
 ```bash
 # 环境：Python 3.8+；探针/解析需要 requests、PyYAML；可选 Node.js（仅 Skill 蒸馏 / 图谱 vendor 脚本）
-export DD_ROOT=/path/to/Clippings        # Windows PowerShell: $env:DD_ROOT='F:\...\Clippings'
+export DD_ROOT=/path/to/Clippings        # Windows PowerShell: $env:DD_ROOT='<vault path>'
 # 或所有命令加 --root
 
-# 1) 回归测试（21 项）
+# 1) 环境探测 + 回归测试（28 项）
+python scripts/env_probe.py --root "$DD_ROOT" --json
 python -I evals/run_evals.py
 
 # 2) 尽调主流程
@@ -82,15 +87,17 @@ python scripts/workflow_audit.py --root "$DD_ROOT"
 
 Skill 蒸馏（接入 `longform-to-skill` v1.4.7）与图谱裁决的详细流程见 `SKILL.md`、
 `references/reuse-policy.md`、`references/workflow-cadence.md`、`references/dedup-policy.md`、
-`references/eval-policy.md`。
+`references/eval-policy.md`、`references/task-routing.md`、`references/script-manifests.md`、
+`references/review-revision-policy.md`、`references/migration-rollback.md`。
 
 ## 可复现安装与发布
 
-- 从 tag/release 获取源码（`v0.2.1`），先运行 `python -I evals/run_evals.py`（21/21），再指向自己的
-  `DD_ROOT`。
+- 从 tag/release 获取源码（`v0.3.0`），先运行 `python scripts/env_probe.py --json` 与
+  `python -I evals/run_evals.py`（28/28），再指向自己的 `DD_ROOT`。
 - GitHub release 附带源码 zip/tar.gz 与可选技能 zip；安装后无需 GPU，仅需 Python 3.8+。
 - 完整步骤、确定性边界与最低检查单见 `references/reproducibility.md`；长队列批次运维见
-  `references/batch-operations.md`。
+  `references/batch-operations.md`；任务分级路由见 `references/task-routing.md`；
+  无第三方审计时的复核契约见 `references/review-revision-policy.md`。
 
 ## 目录结构
 
@@ -98,11 +105,11 @@ Skill 蒸馏（接入 `longform-to-skill` v1.4.7）与图谱裁决的详细流�
 SKILL.md                   Agent Skills 入口（触发说明、流程契约、许可证与署名）
 README.md                  本文件（GitHub / API 检索入口）
 LICENSE / NOTICE           Apache-2.0 全文 + 版权/署名/第三方工具声明
-VERSION / CHANGELOG.md     版本 0.2.1 与阶段变更记录
+VERSION / CHANGELOG.md     版本 0.3.0 与阶段变更记录
 scripts/                   可部署脚本（见下表）
 schemas/                   dd_spec / reuse_spec / graph 的 JSON Schema 草案
-references/                复用政策、去重政策、Eval 策略、运营节奏、批次运维、可复现安装等参考文档
-evals/                     21 项回归评测（E1–E21）与 golden cases
+references/                复用政策、去重政策、Eval 策略、运营节奏、批次运维、可复现安装、任务路由、脚本 manifest、复核/迁移等参考文档
+evals/                     28 项回归评测（E1–E28）与 golden cases
 tests/                     夹具构造（fixtures.py）与样例（schema_samples.py）
 ```
 
@@ -130,16 +137,21 @@ tests/                     夹具构造（fixtures.py）与样例（schema_sampl
 | `handoff_gen.py` | 确定性交接自动块（`--write/--check`） |
 | `baseline_v4.py` | v4 冻结基线快照校验 / 代际 rebase |
 | `plan_lint.py` | 规划 / 配置 / 阶段 / 产物一致性校验 |
-| `goal_verify.py` | Goal 最终验收总检 |
-| `schema_check.py` / `common.py` | JSON Schema 校验器 / 公共工具 |
+| `goal_verify.py` | 作者 DoD / 新用户验收总检（自动区分模式，动态读 VERSION） |
+| `env_probe.py` | 运行时环境探测并写 `_work/env-report.json` |
+| `route_task.py` | 确定性 T0–T3 任务分级路由与预算 |
+| `review_packet.py` | 生成 review packet（证据/命令/环境/确定性自审/风险样本/交叉评审) |
+| `schema_check.py` / `common.py` | JSON Schema 校验器 / 公共工具（原子写、锁重试） |
 
 ## 评测与验收
 
-- `python -I evals/run_evals.py`：**21/21 PASS**（schema 拒收缺字段/非法值、增量 triage、去重幂等、
+- `python -I evals/run_evals.py`：**28/28 PASS**（schema 拒收缺字段/非法值、增量 triage、去重幂等、
   metrics 可复算、X 边界零泄漏、plan consistency、reuse roundtrip、skill pipeline、graph roundtrip、
-  11 项审计、dd_eval 幂等与非微信页面 extract 字段完整性）。
+  11 项审计、dd_eval 幂等、非微信 extract、env_probe、新用户验收、任务路由、review packet、
+  文档/脚本 manifest 一致性、缓存 schema_version、收尾锁与原子写）。
 - `python scripts/workflow_audit.py --root <vault>`：**11/11 PASS**；`manual_review_status` 保持真实 `pending`。
-- `python scripts/goal_verify.py --root <vault>`：14/14 PASS（P0–P6/G0–G5、verify 记录、版本/标签、工具同步、审计、交接）。
+- `python scripts/goal_verify.py --root <vault>`：作者 DoD 模式 13/13 PASS（或新用户验收 NU 检查）；
+  `--new-user` 不依赖作者 P0–P6/goal_state/P4_VERIFY，`--json` 可机器验收。
 
 ## 安全与边界
 

@@ -31,6 +31,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import dd_dir, resolve_root, sha256_file  # noqa: E402
 
 PACK_VERSION = "v1.1"
+SCHEMA_VERSION = "1"
 SCHEMA = "article_pack_v1"
 PACK_MD_BUDGET = 12000
 EXCLUDED = {"x"}
@@ -300,6 +301,7 @@ def build_pack(text, slug, path_str, sha, source_bytes):
 
     pack = {
         "schema": SCHEMA,
+        "schema_version": SCHEMA_VERSION,
         "pack_version": PACK_VERSION,
         "slug": slug,
         "path": path_str,
@@ -463,7 +465,8 @@ def pack_for(root, slug=None, file=None, out_dir=None, force=False):
     if not force and pj.exists() and pm.exists():
         try:
             old = json.loads(pj.read_text(encoding="utf-8"))
-            if old.get("source_sha256") == sha and old.get("pack_version") == PACK_VERSION:
+            if (old.get("source_sha256") == sha and old.get("pack_version") == PACK_VERSION
+                    and old.get("schema_version") == SCHEMA_VERSION):
                 return old, True
         except Exception:  # noqa: BLE001
             pass

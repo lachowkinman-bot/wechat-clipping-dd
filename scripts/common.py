@@ -1,7 +1,26 @@
 # -*- coding: utf-8 -*-
 """Shared helpers for the wechat-clipping-dd pipeline. Standard library only."""
-import json, os, re, sys, datetime, urllib.parse
+import json, os, re, sys, datetime, urllib.parse, shutil
 from pathlib import Path
+
+
+def find_node():
+    """Locate node on PATH or common install paths (Windows/macOS/Linux)."""
+    exe = shutil.which("node")
+    if exe:
+        return exe
+    candidates = []
+    if os.name == "nt":
+        candidates += [r"C:\Program Files\nodejs\node.exe", r"C:\Program Files (x86)\nodejs\node.exe"]
+        la = os.environ.get("LOCALAPPDATA")
+        if la:
+            candidates.append(os.path.join(la, "Programs", "nodejs", "node.exe"))
+    else:
+        candidates += ["/usr/local/bin/node", "/usr/bin/node", "/opt/homebrew/bin/node"]
+    for c in candidates:
+        if os.path.isfile(c) and os.access(c, os.X_OK):
+            return c
+    return None
 
 ALLOWED = ["Inbox", "MTF", "OverseasRules", "ZIXUN"]
 EXCLUDED = {"x"}
@@ -32,11 +51,28 @@ def load_json(p, default=None):
 
 
 def dump_json(p, obj):
+    """Atomic JSON write with Windows lock retry (WinError 5/32)."""
+    import time
     p = Path(p)
     p.parent.mkdir(parents=True, exist_ok=True)
-    with open(p, "w", encoding="utf-8", newline="\n") as f:
-        json.dump(obj, f, ensure_ascii=False, indent=1)
-        f.write("\n")
+    text = json.dumps(obj, ensure_ascii=False, indent=1) + "\n"
+    tmp = p.with_name(p.name + ".tmp.%d" % os.getpid())
+    with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+    last = None
+    for delay in (0, 0.2, 0.5, 1.0, 2.0):
+        if delay:
+            time.sleep(delay)
+        try:
+            os.replace(tmp, p)
+            return
+        except OSError as e:  # WinError 5/32 and transient AV/indexer locks
+            last = e
+    try:
+        os.unlink(tmp)
+    except OSError:
+        pass
+    raise last
 
 
 def now():

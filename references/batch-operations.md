@@ -75,7 +75,7 @@ budget_remaining {llm_calls, llm_output_bytes}
 1. `triage --diff`：new/changed/removed 必须为 0，或全部已吸收处理。
 2. `dd_eval.py`：硬失败 0、无基线回归、`x_reference_failures=0`、`unbound_blocked=0`。
 3. `workflow_audit.py`：11/11 PASS。
-4. `reuse_eval.py`：8/8；`graph_eval.py`：10/10；`run_evals.py`：20/20。
+4. `reuse_eval.py`：8/8；`graph_eval.py`：10/10；`run_evals.py`：28/28。
 5. `plan_lint.py --require-tag --check-handoff`：14/14。
 6. `baseline_v4.py --check`：BASELINE OK；`handoff_gen.py --check`：fresh。
 7. `goal_verify.py`：DoD 全过；`manual_review_status` 仍为真实 `pending`。

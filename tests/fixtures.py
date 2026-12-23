@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Fixture builders for the wechat-clipping-dd evals. No real clippings are used."""
 import hashlib, json, os, re, shutil, tempfile
+from pathlib import Path
 from urllib.parse import urlparse
 
 
@@ -323,6 +324,13 @@ def build_plan_vault():
             json.dump({'schema': 'verify', 'all_pass': True, 'passed': 1, 'total': 1}, f)
     with open(os.path.join(meta, 'batch_plans', 'b45.json'), 'w', encoding='utf-8', newline='\n') as f:
         json.dump({'batch': 45, 'policy': 'v4', 'slugs': ['s%d' % i for i in range(1, 6)]}, f, ensure_ascii=False)
+    # archived renamed/deleted source: historical plan slug absent from manifest but report+data kept
+    with open(os.path.join(dd, 'ghost.dd.md'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('# archived report\n')
+    with open(os.path.join(dd, '_data', 'ghost.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump({'slug': 'ghost'}, f)
+    with open(os.path.join(meta, 'batch_plans', 'b44.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump({'batch': 44, 'policy': 'v5', 'slugs': ['ghost']}, f, ensure_ascii=False)
     return root
 
 
@@ -630,4 +638,54 @@ def build_graph_vault():
                 'rationale': 'no concrete complement', 'evidence_refs': ['x', 'y']}]}
     with open(os.path.join(dd, '_graph', 'complement_decisions.json'), 'w', encoding='utf-8', newline='\n') as f:
         json.dump(dec, f, ensure_ascii=False)
+    return root
+
+
+def build_new_user_vault():
+    """Minimal completed vault for generic new-user acceptance (no author P0-P6 meta)."""
+    root = fresh('newuser')
+    dd = os.path.join(root, '_DD_Reports')
+    for d in ('_work', '_data', '_attempts', '_reuse', '_meta', '_tools'):
+        os.makedirs(os.path.join(dd, d), exist_ok=True)
+    clip = os.path.join(root, 'Inbox', 'new.md')
+    os.makedirs(os.path.dirname(clip), exist_ok=True)
+    body = "---\ntitle: \"New user demo\"\nsource-url: \"https://mp.weixin.qq.com/s/NewUserDemo\"\n---\n\nDemo body for new-user acceptance. " * 4
+    with open(clip, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(body)
+    slug = 'newuser'
+    it = {'slug': slug, 'path': 'Inbox\\new.md', 'dir': 'Inbox', 'kind': 'article',
+          'sha256': sha(clip), 'status': 'done', 'dd_version': 'v4', 'body_chars': len(body)}
+    counts = {'pending': 0, 'done': 1, 'skipped': 0, 'total': 1, 'pending_articles': 0, 'blocked': 0}
+    man = {'schema': 4, 'dd_version': 'v4', 'generated_at': '2026-12-15T00:00:00+08:00',
+           'root': root, 'allowed_dirs': ['Inbox', 'MTF', 'OverseasRules', 'ZIXUN'],
+           'excluded_dirs': ['X'], 'batch_size': 5, 'counts': counts, 'remaining': 0, 'items': [it]}
+    with open(os.path.join(dd, '_manifest.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(man, f, ensure_ascii=False, indent=1)
+    with open(os.path.join(dd, '_state.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump({'counts': counts, 'remaining': 0, 'next_batch': []}, f)
+    with open(os.path.join(dd, slug + '.dd.md'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('# 1. 执行摘要\n\nnew-user fixture\n')
+    with open(os.path.join(dd, '_data', slug + '.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump({'schema': 4, 'slug': slug, 'sha256': it['sha256'], 'dd_version': 'v4',
+                   'axes': {'facts': 'yellow', 'evidence': 'yellow', 'intent': 'yellow'},
+                   'claims': [], 'overall': 'yellow'}, f, ensure_ascii=False)
+    with open(os.path.join(dd, '_attempts', slug + '.log'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('GATE PASS\n')
+    with open(os.path.join(dd, '_reuse', slug + '.md'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('# reuse card\n')
+    with open(os.path.join(dd, '_REUSE_INDEX.md'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('# reuse index\n')
+    with open(os.path.join(dd, '_WORKFLOW_AUDIT.md'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('# audit\n\n- `manual_review_status`: **pending**\n')
+    with open(os.path.join(dd, '_HANDOFF.md'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('# handoff\n\n## AUTO HANDOFF\n')
+    sk = os.path.join(root, '_skill')
+    os.makedirs(os.path.join(sk, 'scripts'), exist_ok=True)
+    ver = (Path(__file__).resolve().parent.parent / 'VERSION').read_text(encoding='utf-8').strip()
+    with open(os.path.join(sk, 'VERSION'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write(ver + '\n')
+    with open(os.path.join(sk, 'CHANGELOG.md'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('# Changelog\n\n## %s - fixture\n' % ver)
+    with open(os.path.join(dd, '_tools', 'dummy.py'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('# dummy\n')
     return root

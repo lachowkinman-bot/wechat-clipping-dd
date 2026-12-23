@@ -9,7 +9,7 @@ reuse_index -> graph_build -> graph_eval) when the scripts and manifest are pres
 
 Usage: python batch_close.py --root <vault> [--no-checkpoint] [--quiet]
 """
-import argparse, os, subprocess, sys
+import argparse, os, subprocess, sys, time
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import dd_dir, resolve_root
@@ -41,6 +41,25 @@ def main():
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args()
     root = resolve_root(args.root)
+    lock = dd_dir(root) / "_meta" / "pipeline.lock"
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        fd = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        os.write(fd, ("pid=%d started=%s\n" % (os.getpid(), time.strftime("%Y-%m-%dT%H:%M:%S%z"))).encode("utf-8"))
+        os.close(fd)
+    except FileExistsError:
+        print("[FAIL] pipeline lock exists: %s (another close/gate writer is running; wait or remove only if stale)" % lock)
+        return 1
+    try:
+        return _close_locked(args, root)
+    finally:
+        try:
+            lock.unlink()
+        except OSError:
+            pass
+
+
+def _close_locked(args, root):
     rcs = {}
     pipeline = dd_dir(root) / "_tools" / "dd_pipeline.py"
     if not args.no_checkpoint:

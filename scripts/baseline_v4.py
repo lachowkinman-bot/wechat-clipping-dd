@@ -41,7 +41,7 @@ from pathlib import Path
 
 SNAPSHOT_NAME = "baseline_v4_snapshot.json"
 SCHEMA = "dd_baseline_v4_snapshot_v3"
-DEFAULT_SKILL_DIR = r"C:\Users\Kinman\.agents\skills\wechat-clipping-dd"
+DEFAULT_SKILL_DIR = str(Path(__file__).resolve().parent.parent)
 SPEC_GEN_RE = re.compile(r"^make_b\d+_specs\.py$")
 PER_ARTICLE_RE = re.compile(r"^b\d+_i\d+\.py$")
 

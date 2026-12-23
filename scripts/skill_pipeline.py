@@ -26,7 +26,9 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import dd_dir, load_json, load_manifest  # noqa: E402
+from common import dd_dir, find_node, load_json, load_manifest  # noqa: E402
+
+NODE = find_node() or "node"
 
 GATE_SCRIPTS = ("lint-skill.mjs", "ground-check.mjs", "license-scan.mjs")
 
@@ -131,8 +133,8 @@ def cmd_prepare(args):
     info = vendor_info(root)
     if not info["version_ok"]:
         sys.exit("vendor lock/version mismatch: skill=%s lock=%s" % (info["skill_md_version"], info["lock"].get("version")))
-    if not shutil.which("node"):
-        sys.exit("node not found on PATH")
+    if not find_node():
+        sys.exit("node not found on PATH or common install paths; install Node.js 18+ or mark NOT_COLLECTED (optional for core DD)")
     item = source_item(root, args.slug)
     src_file = (root / str(item["path"]).replace("\\", "/")).resolve()
     if not src_file.exists():
@@ -140,7 +142,7 @@ def cmd_prepare(args):
     p = build_paths(root, args.name)
     p["build"].mkdir(parents=True, exist_ok=True)
     p["evidence"].mkdir(parents=True, exist_ok=True)
-    cmd = ["node", vendor / "scripts" / "pipeline.mjs", "prepare", src_file,
+    cmd = [NODE, vendor / "scripts" / "pipeline.mjs", "prepare", src_file,
            "--out-dir", p["build"], "--name", args.name]
     if args.route:
         cmd += ["--route", args.route]
@@ -190,7 +192,7 @@ def cmd_verify(args):
     for k, v in need.items():
         if not Path(v).exists():
             sys.exit("missing %s for verify: %s" % (k, v))
-    cmd = ["node", vendor / "scripts" / "pipeline.mjs", "verify", p["src"],
+    cmd = [NODE, vendor / "scripts" / "pipeline.mjs", "verify", p["src"],
            "--manifest", need["manifest"], "--source", need["source"],
            "--grounding", need["grounding"], "--original", src_file]
     if not args.with_eval_init:
@@ -258,7 +260,7 @@ def main(argv):
         if len(argv) < 2:
             sys.stderr.write("search requires a query\\n")
             return 2
-        args = ["node", str(HERE / "scripts" / "search.mjs"), argv[1],
+        args = [NODE, str(HERE / "scripts" / "search.mjs"), argv[1],
                 "--source", str(HERE / "references" / "knowledge.md"),
                 "--index", str(HERE / "references" / "index.json")] + argv[2:]
         return subprocess.call(args)
@@ -295,14 +297,14 @@ def run_gates_on_package(root, name, package, ev):
         (ev / ("final_%s_output.txt" % key)).write_text(txt, encoding="utf-8")
         return {"rc": r.returncode, "pass": r.returncode == 0, "tail": txt.strip().splitlines()[-1][:300] if txt.strip() else ""}
 
-    out["lint"] = cap("lint", ["node", vendor / "scripts" / "lint-skill.mjs", package])
+    out["lint"] = cap("lint", [NODE, vendor / "scripts" / "lint-skill.mjs", package])
     if manifest.exists() and source.exists() and grounding.exists():
-        out["ground_check"] = cap("ground_check", ["node", vendor / "scripts" / "ground-check.mjs",
+        out["ground_check"] = cap("ground_check", [NODE, vendor / "scripts" / "ground-check.mjs",
                                                    "--source", source, "--grounding", grounding, "--manifest", manifest])
     else:
         out["ground_check"] = {"rc": 2, "pass": False, "tail": "missing manifest/source/grounding in evidence"}
     if src_file is not None:
-        out["license_scan"] = cap("license_scan", ["node", vendor / "scripts" / "license-scan.mjs",
+        out["license_scan"] = cap("license_scan", [NODE, vendor / "scripts" / "license-scan.mjs",
                                                    "--original", src_file, "--target", package])
     else:
         out["license_scan"] = {"rc": 2, "pass": False, "tail": "missing source file"}
