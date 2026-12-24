@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.1 - 2026-12-24
+
+Operational hardening from live batch 187 (5 new clippings) + bilingual docs + copyright/trademark risk controls:
+
+- **`spec_lint.py` blocked_ref parity**: non-vague `无法判定` claims must set `blocked_ref` to the exact `blocked_items[].item` text; id-only refs (`BLK-01`) are now rejected with a targeted hint. Before: lint accepted id-only while `build_report.expand_v5` dropped `id` and `gate` matched item text, so a lint-valid spec failed at gate. E12 extended 16→18 checks.
+- **Zero-diff triage byte-idempotent** (`dd_pipeline.py`): when items/counts are unchanged, `_manifest.json.generated_at` and bytes are preserved. Before: a repeated `triage --diff` with `new=0 changed=0 removed=0` still rewrote `generated_at`, making the handoff auto block stale (PL-12) and drifting the frozen baseline; after: repeated verification is harmless (E3 extended 13→17 checks).
+- **Sedimented runbook lessons**: `references/dd-spec-prompt.md` adds byte-budget compression order (batch 187 drafts 8,791–10,217 B → 7,177–8,191 B final, all ≤8,192 B, semantic floors kept); `references/batch-operations.md` adds blocked_ref item-text parity, CJK-glued URL 404 handling (record real not_found + pending pure URL; do not edit source/manifest), per-batch close order (`batch_close` → baseline rebase → handoff write/check → plan_lint → goal_verify), and batch 187 cost note (57,989 B / 5 calls ≤ 60,000 B).
+- **Copyright / trademark / DMCA-safe posture**: new `references/copyright-safety.md` and `COPYRIGHT.md` (local-only, no scraping/login/paywall/DRM bypass, no content redistribution, non-affiliation with platforms, takedown process, neutral public metadata and release asset naming).
+- **Bilingual docs & metadata**: `README.md` is now the English homepage with a link to `README.zh-CN.md`; GitHub description/topics drop platform trademark wording (`wechat` topic removed; neutral `clipping-dd` topics added); release asset uses `clipping-dd-0.3.1.zip`; `SKILL.md` description/refs updated.
+- Evals **28/28 PASS** (E3 17/17, E12 18/18); `_tools` copies synced; workspace changes recorded (REV-028); GitHub release `v0.3.1` published with verification. `manual_review_status` remains honestly `pending`.
+
 ## 0.3.0 - 2026-12-23
 
 Skill iteration review v3 (minor: new runtime/governance capabilities; no breaking spec/report changes):

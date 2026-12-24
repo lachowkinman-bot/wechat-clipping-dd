@@ -1,21 +1,22 @@
 ---
 name: wechat-clipping-dd
 description: >-
-  Use for resumable bulk due diligence over WeChat / Obsidian clippings (.md):
-  manifest triage --diff, risk batches of five, claim-level fact checking
-  (facts / evidence / intent axes), 7-section reports, quality gates, provenance
-  Evals, dedup, periodic review, handoff, skill iteration, workflow
-  review-revision. Also covers the v5 reuse intelligence layer: article packs,
-  zero-token reuse prescreening, reuse asset cards and index, dd_spec_v5 /
-  reuse_spec_v5, longform-to-skill distillation (vendor v1.4.7, three gates +
-  A/B evals), knowledge graph / ontology v0.1 (nodes, edges, JSON-LD,
-  complements adjudication), token/cost ledger, 11-item workflow audit,
-  batch_close integration, batch operations, task routing T0-T3, env_probe,
-  deterministic review packets, new-user acceptance and reproducible installs. Triggers include 公众号剪藏、微信文章尽调、Obsidian Clippings、
-  批量尽调、可续跑、事实核查、三轴、证据轴、溯源、Evals、去重、定期复盘、定期交接、
-  技能迭代、review-revision、新增内容、工作流复盘、复用资产卡、复用层、预筛、Skill 蒸馏、
-  知识图谱、本体、互补关系、11 项审计、成本回归、token 治理。Apache-2.0; non-author
-  distribution or commercial use must credit lachowkinman-bot + repo link.
+  Use for resumable bulk due diligence over local Markdown clippings
+  (公众号/微信文章/Obsidian clippings): triage --diff (zero-diff
+  byte-idempotent), risk batches of five, claim-level fact checking
+  (facts/evidence/intent), 7-section reports, quality gates, provenance Evals,
+  dedup, periodic review, handoff, skill iteration, workflow review-revision.
+  Also covers the v5 reuse layer: article packs, zero-token prescreen, reuse
+  cards/index, dd_spec_v5/reuse_spec_v5 (blocked_ref item-text parity),
+  longform-to-skill distillation v1.4.7 (3 gates + A/B), knowledge graph /
+  ontology v0.1 (JSON-LD, complements), cost ledger, 11-item audit, T0-T3
+  routing, env_probe, review packets, reproducible installs; local-only
+  copyright-safe posture (no scraping/bypass/redistribution). Triggers: 公众号剪藏、
+  微信文章尽调、Obsidian Clippings、批量尽调、可续跑、事实核查、三轴、证据轴、
+  溯源、Evals、去重、定期复盘、定期交接、技能迭代、review-revision、复用资产卡、
+  复用层、预筛、Skill 蒸馏、知识图谱、本体、互补关系、11 项审计、成本回归、
+  token 治理。Apache-2.0; non-author distribution/commercial use must credit
+  lachowkinman-bot + repo link.
 license: Apache-2.0
 compatibility: Python 3.8+ standard library; optional network access for source probing; Node.js only for optional longform-to-skill vendor steps.
 metadata:
@@ -29,7 +30,7 @@ metadata:
 对 Obsidian/微信剪藏 `.md` 做可续跑、可审计的批量尽调，并可叠加 **v5 复用智能层**（复用资产卡、
 Skill 蒸馏、知识图谱、11 项闭环审计）。**脚本输出是权威**；本文件只定义流程与约束，不重复脚本阈值。
 
-> 完整脚本清单、快速开始、检索关键词与许可证说明见 `README.md`；版权/署名与第三方声明见 `NOTICE` 与 `LICENSE`（Apache-2.0）。
+> 完整脚本清单、快速开始、检索关键词与许可证说明见 `README.md`（英文主页）与 `README.zh-CN.md`（中文）；版权/署名、第三方声明与投诉政策见 `COPYRIGHT.md`、`NOTICE`、`LICENSE`（Apache-2.0）。
 
 ## 边界（不可削弱）
 
@@ -39,7 +40,8 @@ Skill 蒸馏、知识图谱、11 项闭环审计）。**脚本输出是权威**�
 - 不绕过登录/验证码/Cookie 注入/代理池；`401/403/429/captcha` 记 `needs_manual_browser` /
   `access_blocked`，只有实际 2xx 且非验证页才算访问成功。
 - 单一来源不得判事实轴绿；原文/论文自述不算独立证实。
-- 非 vague `无法判定` 必须绑定 `blocked:true` + `blocked_ref`，并附已尝试 URL/命令/状态码。
+- 非 vague `无法判定` 必须绑定 `blocked:true` + `blocked_ref`，并附已尝试 URL/命令/状态码；`blocked_ref` 必须**逐字等于 `blocked_items[].item` 文本**（不能用 `BLK-01` id；0.3.1 起 `spec_lint` 直接拒收 id-only，因为 `build_report` 丢弃 id 而 `gate` 按 item 文本匹配）。
+- 版权/合规边界：只处理用户本地合法持有的剪藏；仓库不分发原文、不绕过登录/验证码/付费墙/DRM/代理池；公开文档/description/topics/release 使用中性 `clipping-dd` 表述并避免平台商标；详见 `references/copyright-safety.md` 与 `COPYRIGHT.md`。
 - 任何“伪造访问、读取 X、修改原剪藏、空泛 blocked、漏 frontmatter、单一来源判全绿”均视为未完成。
 - 既有 v4 报告与 `_data/<slug>.json` 账本不重写；v5 新层只做 sidecar（`_reuse/`、`_data/*.reuse.json`、
   `_graph/`、`_skills/`、`_meta/`）。
@@ -59,6 +61,8 @@ python scripts/dd_pipeline.py next --n 5
 #             build_report → gate → note → reuse_build
 python scripts/dd_pipeline.py checkpoint
 python scripts/batch_close.py --root "$DD_ROOT"    # 复盘 + Eval + 复用/图谱增量 + 交接 + 11 项审计
+python scripts/baseline_v4.py --root "$DD_ROOT" --write --rebase --reason "batch N closed"
+python scripts/handoff_gen.py --root "$DD_ROOT" --write --check
 ```
 
 产物：`_DD_Reports/_manifest.json`、`_state.json`、`<slug>.dd.md`、`_data/<slug>.json`、
@@ -91,6 +95,9 @@ python scripts/batch_close.py --root "$DD_ROOT"    # 复盘 + Eval + 复用/图�
 `triage → next → 每篇七步 → build_report → gate → note → checkpoint → batch_close`。
 每批更新 manifest/state 并输出剩余队列；预算耗尽即 checkpoint。`dd_version=v4` 且 done 跳过，
 旧版重入队。全部队列清空才算完成。
+
+**每批固定收尾（0.3.1）**：`batch_close` → `baseline_v4 --write --rebase --reason "..."` → `handoff_gen --write/--check` → `plan_lint --require-tag --check-handoff` → `goal_verify`。零增量 `triage --diff` 字节幂等（不改 `_manifest.generated_at`），重复校验不再使 handoff stale 或基线漂移；有增量时必须先处理完再进入终局验收。
+`dd_spec_v5` 初稿超 8,192 B 时按 `references/dd-spec-prompt.md` 压缩顺序处理（删可选 notes → summary 200–315 字 → 缩短 axis_basis/risks/notes；不得删 blocked attempts/证据引用）。
 
 ## v5 复用智能层（sidecar，不改 v4）
 
@@ -160,7 +167,7 @@ reviewer/时间，自动任务只负责扫描、留痕、门禁，禁止伪造�
 （长队列批次运维与常见 lint 错误）、`references/reproducibility.md`（安装、验收与确定性边界）、
 `references/task-routing.md`（T0–T3 路由与预算）、`references/script-manifests.md`（脚本 manifest）、
 `references/review-revision-policy.md`（确定性自审与交叉评审阶梯）、`references/migration-rollback.md`
-（迁移/回滚）。
+（迁移/回滚）、`references/copyright-safety.md`（版权/商标/DMCA 风控与公开仓库规则）。
 
 ## 自检与迭代
 

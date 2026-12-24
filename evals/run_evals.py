@@ -74,9 +74,16 @@ def e3():
     man_p = os.path.join(root, '_DD_Reports', '_manifest.json')
     diff_p = os.path.join(root, '_DD_Reports', '_work', 'triage_diff.json')
     man = json.load(open(man_p, encoding='utf-8')); diff = json.load(open(diff_p, encoding='utf-8'))
+    gen0 = man.get('generated_at'); raw0 = open(man_p, 'rb').read()
     checks = [r.returncode == 0, man['counts']['total'] == GOLD['triage']['first_total'],
               len(diff['new']) == GOLD['triage']['first_total'],
               not any(it['path'].lower().startswith('x\\') for it in man['items'])]
+    # zero-diff triage is byte-idempotent: generated_at stays fixed (handoff/baseline do not drift)
+    r0 = run([PY, dp, 'triage', '--diff'], env)
+    raw1 = open(man_p, 'rb').read()
+    diff0 = json.load(open(diff_p, encoding='utf-8'))
+    checks += [r0.returncode == 0, json.loads(raw1).get('generated_at') == gen0, raw0 == raw1,
+               diff0['new'] == [] and diff0['changed'] == [] and diff0['removed'] == []]
     for it in man['items']:
         if it['path'].endswith('b.md'):
             it.update(status='done', dd_version='v4', duplicate_of='canonical-x', dedup={'kind': 'same_url'},
@@ -354,6 +361,16 @@ def e12():
     bad4 = copy.deepcopy(dd); bad4['summary'] = bad4['summary'] + ' Clippings\\X\\secret.md'
     rc4, res4 = lint_doc(bad4, 'lint_dd_xref.json')
     checks.append(rc4 == 1 and any('X directory reference' in e for e in res4.get('errors', [])))
+    # blocked_ref must equal blocked_items[].item text: id-only passes schema but would fail gate after build_report
+    blk = copy.deepcopy(dd)
+    blk['blocked_items'] = [{'id': 'BLK-01', 'item': '证据页不可达（HTTP 403）', 'claim_refs': ['C01'],
+                             'attempts': [{'url': 'https://example.gov/x', 'status': 'access_blocked'}]}]
+    blk['claims'][0].update({'verdict': '无法判定', 'evidence_refs': [], 'blocked_ref': 'BLK-01'})
+    rc7, res7 = lint_doc(blk, 'lint_dd_blocked_ref_id.json')
+    checks.append(rc7 == 1 and any('blocked_ref' in e and ('id only' in e or 'item text' in e) for e in res7.get('errors', [])))
+    blk2 = copy.deepcopy(blk); blk2['claims'][0]['blocked_ref'] = '证据页不可达（HTTP 403）'
+    rc8, res8 = lint_doc(blk2, 'lint_dd_blocked_ref_item.json')
+    checks.append(rc8 == 0 and res8.get('valid') is True)
 
     ru = valid_reuse_spec(); ru['slug'] = 'normal'; ru['source_sha'] = sha_normal
     rc5, res5 = lint_doc(ru, 'lint_reuse_valid.json')

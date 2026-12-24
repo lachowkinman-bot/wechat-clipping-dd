@@ -33,11 +33,23 @@
 5. **字节与语义**：输出 compact JSON（UTF-8，无缩进）；单篇 ≤8,192 B。压缩时优先缩短 `notes`/可选字段与适当节引 quote，**不得**把 summary 压到 <200 字或 quote 压到 <24 字，也不得删除 `pending`/`recompute`/`selfcheck` 列表项或 blocked attempts。
 6. **成本纪律**：只依据已给出的 pack + registry 作答；不调用外部抓取/搜索；输出一次成稿；若被 `spec_lint.py` 拒收，只做字段级定向修复一次（`max_schema_repair_retries=1`），不整篇重读。
 
+## 字节预算与压缩顺序（0.3.1，batch 187 实测）
+
+- 实测：5 篇初稿 8,791–10,217 B（全部超过 8,192 B 上限）；按下列顺序压缩后 7,177–8,191 B，`spec_lint --strict` 全部 valid。
+- 压缩顺序（先删信息量最低的可选字段）：
+  1. 删除每条 claim 的可选 `notes`（`gate` 与报告渲染不依赖它）。
+  2. `summary` 收敛到 200–315 字，保留来源/日期/关键数字/局限；不得 <200。
+  3. `axis_basis` 每项压到 40–55 字；`risks` 保留 3–4 条且每条 ≥16 字。
+  4. 合并 `pending`/`recompute`/`selfcheck` 同类项；**不得删除** blocked attempts、`pending`/`recompute`/`selfcheck` 列表项或证据引用。
+  5. quote 保留完整子句并保持 ≥24 字；不得改写原意或把 quote 压到 <24 字。
+- 输出紧凑 JSON（`separators=(",",":")`、无缩进）；预算紧张时先缩短 `blocked_items[].attempts[].note`、`channels.*.note`、`account_note`、`deductions`。
+- `blocked_ref` 必须逐字等于对应 `blocked_items[].item` 文本（**不能用 `BLK-01` 这类 id**）：`build_report.expand_v5` 只保留 `item` 与 `attempts`，`gate` 按 item 文本匹配；0.3.1 起 `spec_lint` 直接拒收 id-only。
+
 ## 自检（输出前逐项过）
 
-- [ ] JSON 合法、无多余字段、必填字段齐全，`schema="dd_spec_v5"`。
+- [ ] JSON 合法、无多余字段、必填字段齐全，`schema="dd_spec_v5"`；文件字节 ≤ 8,192。
 - [ ] 每个 `证实`/`部分真实` 有 `evidence_refs` 且每个 ID 在注册表存在；`证实` 的 `source_consistent=true`。
-- [ ] 每个非 vague `无法判定` 有 `blocked_ref`，且在 `blocked_items` 有同名条目 + 非空 attempts（url/command + status）。
+- [ ] 每个非 vague `无法判定` 有 `blocked_ref`，逐字等于 `blocked_items[].item`（不是 id），且该条 `attempts` 含 url/command + status。
 - [ ] `channels` ≥3 个 `attempted=true`。
 - [ ] 无 `X` 引用；无 URL 写进 `evidence_refs`。
 - [ ] `summary` ≥200 字、quote ≥24 字/条、axis_basis ≥25 字、risks ≥16 字；总字节 ≤8,192 B。

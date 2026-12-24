@@ -6,6 +6,10 @@
   与新用户验收两种模式；`article_pack` 缓存键增加 `schema_version`；`common.dump_json` 原子写 + Windows
   锁重试；`batch_close` 增加 `pipeline.lock`。既有 v4 报告、`_data/<slug>.json`、成本账本、原剪藏保持只读兼容，
   无需迁移旧报告。
+- **v0.3.1（patch，兼容）**：`spec_lint` 要求非 vague `无法判定` 的 `blocked_ref` 逐字等于
+  `blocked_items[].item` 文本（id-only 由“仅告警/放行”变为拒收；历史已通过 gate 的 spec 均使用 item 文本，
+  不重写旧报告/账本）；零增量 `triage` 保留 `_manifest.generated_at`（字节幂等）；文档拆分为英文
+  `README.md` + 中文 `README.zh-CN.md`，新增 `COPYRIGHT.md` 与 `references/copyright-safety.md`。
 - 旧缓存：`_work/<slug>.pack.json` 缺 `schema_version` 时首次运行自动重建（不删除原始剪藏）。
 - 版本/路径：脚本不再写死作者绝对路径；`--skill-dir` 缺省为脚本所在技能目录，`VERSION` 动态读取。
 

@@ -9,7 +9,7 @@
 # 源码包（tag / release asset）
 git clone https://github.com/lachowkinman-bot/wechat-clipping-dd.git
 cd wechat-clipping-dd
-git checkout v0.3.0        # 或下载对应 release 的源码 zip
+git checkout v0.3.1        # 或下载对应 release 的源码 zip
 python scripts/env_probe.py --json
 python -I evals/run_evals.py   # 期望 RESULT: 28/28 PASS
 ```
@@ -42,8 +42,12 @@ python scripts/dd_pipeline.py next --n 5
 python scripts/route_task.py --task batch --json     # T3 批次路由
 python scripts/batch_close.py --root "$DD_ROOT"
 python scripts/baseline_v4.py --root "$DD_ROOT" --write --rebase --reason "..."
+python scripts/handoff_gen.py --root "$DD_ROOT" --write
 python scripts/handoff_gen.py --root "$DD_ROOT" --check
 ```
+
+零增量 `triage --diff` 在 0.3.1 起字节幂等（保留 `_manifest.generated_at`），可在收尾后安全复跑；
+任何写入 manifest 的步骤之后如自动块 stale，重跑 `handoff_gen.py --write` 即可。
 
 批次运维细节（并发边界、staging、X 壳页、常见 lint 错误、Windows 文件锁、成本账本）见
 `batch-operations.md`。
@@ -89,6 +93,6 @@ python scripts/goal_verify.py --root "$DD_ROOT" --json               # 作者 va
 
 ## 7. 发布包内容
 
-GitHub release（tag `v0.3.0`）包含：GitHub 自动生成的源码 zip/tar.gz，以及可选附加的
-`wechat-clipping-dd-0.3.0.zip`。安装后先跑 env_probe 与 evals，再按本文件连接自己的剪藏库；
-未获确认前仅发布候选包（`v0.3.0-rc.1`），不推送远端 tag/release。
+GitHub release（tag `v0.3.1`）包含：GitHub 自动生成的源码 zip/tar.gz，以及附加的
+`clipping-dd-0.3.1.zip`（校验和 `clipping-dd-0.3.1.zip.sha256`）。安装后先跑 env_probe 与 evals，
+再按本文件连接自己的剪藏库；发布资产只含代码/文档/合成夹具，不含任何真实剪藏或第三方正文。

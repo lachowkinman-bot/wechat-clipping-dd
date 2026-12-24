@@ -4,7 +4,8 @@
 
 Validates schema (schemas/*.schema.json via schema_check.py) and semantic rules:
   - claim ids unique; 证实/部分真实 need evidence_refs; 证实 needs source_consistent
-  - non-vague 无法判定 claims must bind blocked_ref to a blocked item with attempts
+  - non-vague 无法判定 claims must bind blocked_ref to the exact blocked_items[].item text
+    (id-only blocked_ref is rejected: build_report drops id and gate matches item text)
   - blocked attempts must carry url or command
   - >=3 channel classes attempted
   - facts green forbids single-source 证实; evidence green needs provenance >= 0.8
@@ -170,13 +171,14 @@ def lint_dd_spec(doc, root=None):
 
     blocked = doc.get("blocked_items") if isinstance(doc.get("blocked_items"), list) else []
     blocked_names = set()
+    blocked_ids = set()
     for b in blocked:
         if not isinstance(b, dict):
             continue
         if b.get("item"):
             blocked_names.add(str(b.get("item")))
         if b.get("id"):
-            blocked_names.add(str(b.get("id")))
+            blocked_ids.add(str(b.get("id")))
         for a in b.get("attempts", []) if isinstance(b.get("attempts"), list) else []:
             if isinstance(a, dict) and not a.get("url") and not a.get("command"):
                 L.err("blocked item %r: attempt lacks url/command (status=%r)" % (str(b.get("item"))[:40], a.get("status")),
@@ -210,12 +212,16 @@ def lint_dd_spec(doc, root=None):
             if not c.get("blocked") and not ref:
                 L.err("claim %s: non-vague 无法判定 must set blocked=true and blocked_ref" % cid,
                       "bind blocked:true + blocked_ref to a blocked_items entry with attempted URLs/status")
-            elif ref and blocked_names and ref not in blocked_names:
-                L.err("claim %s: blocked_ref %r does not match any blocked_items item/id" % (cid, ref[:40]),
-                      "make blocked_ref equal a blocked_items[].item (or .id) name")
             elif not blocked:
                 L.err("claim %s: non-vague 无法判定 requires a blocked_items entry with attempts" % cid,
                       "add a blocked_items entry with attempts[{url|command, status}]")
+            elif ref and ref not in blocked_names:
+                if ref in blocked_ids:
+                    L.err("claim %s: blocked_ref %r matches blocked_items[].id only; gate matches blocked_items[].item text" % (cid, ref[:40]),
+                          "set blocked_ref to the exact blocked_items[].item string (build_report drops id; gate matches item text)")
+                else:
+                    L.err("claim %s: blocked_ref %r does not match any blocked_items item text" % (cid, ref[:40]),
+                          "make blocked_ref exactly equal a blocked_items[].item string (not id)")
         if evidence_ids is not None:
             for r in refs:
                 if r not in evidence_ids:

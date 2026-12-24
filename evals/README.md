@@ -15,7 +15,7 @@ python -I evals/run_evals.py --json   # machine readable
 |---|---|---|
 | E1 | canonical URL | 微信短链/长链、X status、普通 URL 归一化 |
 | E2 | 正文相似度 | 同文不同排版 ≥0.98；不同文 ≤0.6 |
-| E3 | 增量 triage | 新增文件识别；done/去重字段保留；改文件重入队；删文件 removed；X 不进入 manifest |
+| E3 | 增量 triage | 新增文件识别；done/去重字段保留；改文件重入队；删文件 removed；零增量重跑 manifest 字节与 `generated_at` 不变；X 不进入 manifest |
 | E4 | 去重 | 同 URL/同正文转载/同 X URL 分组；`--apply` 幂等；X 不出现 |
 | E5 | metrics 复算 | 合成 claims 账本指标与期望一致 |
 | E6 | 交接 | `handoff_gen --write` 后 `--check` 通过，重复运行块稳定 |
@@ -24,7 +24,7 @@ python -I evals/run_evals.py --json   # machine readable
 | E9 | v5 schema 草案 | dd_spec / reuse_spec / graph 合法与非法样本 |
 | E10 | baseline v4 快照 | 冻结层稳定，工具漂移不使冻结基线失败 |
 | E11 | P1 article_pack | 覆盖率、确定性、长文、缺 frontmatter、无外链、X 剪枝 |
-| E12 | P1 evidence_registry + spec_lint | 访问记录、EV-id、字段/语义校验与负例 |
+| E12 | P1 evidence_registry + spec_lint | 访问记录、EV-id、字段/语义校验与负例；blocked_ref 必须等于 item 文本（id-only 拒收） |
 | E13 | plan consistency gate | 版本/路径/状态/批次/基线/版本封印一致 |
 | E14 | goal_verify 作者 DoD | 作者静态检查、阶段/verify 缺失失败、伪造人工签核失败、错误 VERSION 失败 |
 | E15 | P2 dd_spec_v5 expand + render | 7 节、证据展开、metrics 复算、轴映射、无假 COVERAGE_WARNING、无 X |
