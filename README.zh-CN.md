@@ -6,7 +6,7 @@
 
 > 对外名称：**clipping-dd**；仓库与 Skill id `wechat-clipping-dd` 为历史兼容保留（工作流本身不绑定来源平台，可处理任意本地 Markdown 剪藏）。与腾讯、微信等平台无关联、未获背书；详见 [COPYRIGHT.md](COPYRIGHT.md)。
 
-- **当前版本**：`0.3.1`（2026-12-24）—— 28/28 Evals；沉淀第 187 批实测运维经验：`blocked_ref` 必须等于 `blocked_items[].item` 原文、零增量 triage 字节幂等、8,192 B 压缩顺序、版权/商标风控边界。
+- **当前版本**：`0.3.2`（2026-12-26）—— 28/28 Evals；0.3.2 修复真实库零增量 triage 幂等排序问题（batches 188–189 实测发现）；0.3.1 沉淀 `blocked_ref` item 原文、8,192 B 压缩顺序、版权/商标风控边界。
 - **许可证**：Apache License 2.0（见 `LICENSE`、`NOTICE`）。
 - **Skill 入口**：`SKILL.md`（Claude Code / Codex / OpenCode / Agent Skills 兼容；`name: wechat-clipping-dd`）。
 
@@ -115,7 +115,7 @@ tests/                     合成夹具与样例
 
 ## 可复现安装与发布
 
-- 从 tag `v0.3.1` / release 资产 `clipping-dd-0.3.1.zip` 获取源码；先跑 `python scripts/env_probe.py --json` 与 `python -I evals/run_evals.py`（28/28），再指向自己的 `DD_ROOT`。
+- 从 tag `v0.3.2` / release 资产 `clipping-dd-0.3.2.zip` 获取源码；先跑 `python scripts/env_probe.py --json` 与 `python -I evals/run_evals.py`（28/28），再指向自己的 `DD_ROOT`。
 - 完整步骤、确定性边界与最低检查单见 `references/reproducibility.md`；长队列批次运维见 `references/batch-operations.md`；任务路由见 `references/task-routing.md`；版权风控见 `references/copyright-safety.md`。
 
 ## 许可证与署名（Apache-2.0，重要）

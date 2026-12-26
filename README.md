@@ -6,7 +6,7 @@ English | [简体中文](README.zh-CN.md)
 
 > Repository & skill id: `wechat-clipping-dd` (historical identifier kept for compatibility; the workflow is source-agnostic for local Markdown clippings). Public name: **clipping-dd**. Not affiliated with, endorsed by, or sponsored by any platform. See [COPYRIGHT.md](COPYRIGHT.md).
 
-- **Current version**: `0.3.1` (2026-12-24) — 28/28 evals; operational hardening from a live batch: `blocked_ref` item-text parity, byte-idempotent zero-diff triage, byte-budget guidance, bilingual docs, copyright/trademark-safe public metadata.
+- **Current version**: `0.3.2` (2026-12-26) — 28/28 evals; 0.3.2 fixes zero-diff triage idempotence ordering on real vaults (batches 188–189); 0.3.1 hardening: `blocked_ref` item-text parity, byte-budget guidance, bilingual docs, copyright/trademark-safe public metadata.
 - **License**: Apache License 2.0 (`LICENSE`, `NOTICE`).
 - **Skill entry**: `SKILL.md` (Claude Code / Codex / OpenCode / Agent Skills compatible; `name: wechat-clipping-dd`).
 
@@ -111,7 +111,7 @@ Operational lessons from live batches are codified in `references/batch-operatio
 
 ## Reproducibility & releases
 
-- Use tag `v0.3.1` or the matching release asset `clipping-dd-0.3.1.zip`; run `python scripts/env_probe.py --json` and `python -I evals/run_evals.py` (28/28), then point `DD_ROOT` at your vault.
+- Use tag `v0.3.2` or the matching release asset `clipping-dd-0.3.2.zip`; run `python scripts/env_probe.py --json` and `python -I evals/run_evals.py` (28/28), then point `DD_ROOT` at your vault.
 - Deterministic vs network-dependent steps and the minimum acceptance checklist are in `references/reproducibility.md`; long-queue operations are in `references/batch-operations.md`; task routing is in `references/task-routing.md`.
 
 ## License & attribution (Apache-2.0, important)

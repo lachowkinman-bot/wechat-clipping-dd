@@ -9,7 +9,7 @@
 # 源码包（tag / release asset）
 git clone https://github.com/lachowkinman-bot/wechat-clipping-dd.git
 cd wechat-clipping-dd
-git checkout v0.3.1        # 或下载对应 release 的源码 zip
+git checkout v0.3.2        # 或下载对应 release 的源码 zip
 python scripts/env_probe.py --json
 python -I evals/run_evals.py   # 期望 RESULT: 28/28 PASS
 ```
@@ -93,6 +93,6 @@ python scripts/goal_verify.py --root "$DD_ROOT" --json               # 作者 va
 
 ## 7. 发布包内容
 
-GitHub release（tag `v0.3.1`）包含：GitHub 自动生成的源码 zip/tar.gz，以及附加的
-`clipping-dd-0.3.1.zip`（校验和 `clipping-dd-0.3.1.zip.sha256`）。安装后先跑 env_probe 与 evals，
+GitHub release（tag `v0.3.2`）包含：GitHub 自动生成的源码 zip/tar.gz，以及附加的
+`clipping-dd-0.3.2.zip`（校验和 `clipping-dd-0.3.2.zip.sha256`）。安装后先跑 env_probe 与 evals，
 再按本文件连接自己的剪藏库；发布资产只含代码/文档/合成夹具，不含任何真实剪藏或第三方正文。

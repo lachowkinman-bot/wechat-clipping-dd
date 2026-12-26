@@ -7,5 +7,5 @@
  ],
  "similarity": {"same_min": 0.98, "different_max": 0.6},
  "dedup": {"groups": 2, "pending_to_skipped": 2, "done_annotated": 1},
- "triage": {"first_total": 2, "second_new": 1}
+ "triage": {"first_total": 3, "second_new": 1}
 }

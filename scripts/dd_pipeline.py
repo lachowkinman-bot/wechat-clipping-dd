@@ -488,8 +488,9 @@ def cmd_triage(args):
     counts["blocked"] = sum(1 for it in items if it["status"] == "blocked")
     counts["skipped"] = sum(1 for it in items if it["status"] == "skipped")
     generated_at = now()
+    ordered_items = sorted(items, key=lambda x: (-x["risk"]["score"], x["path"].lower()))
     if (old and old.get("schema") == 4 and old.get("dd_version") == VERSION
-            and old.get("items") == items and old.get("counts") == counts):
+            and old.get("items") == ordered_items and old.get("counts") == counts):
         # Zero-diff triage is byte-idempotent: keep generated_at so handoff snapshot and
         # baseline fingerprint do not drift on repeated verification runs.
         generated_at = old.get("generated_at") or generated_at
@@ -503,7 +504,7 @@ def cmd_triage(args):
         "batch_size": BATCH_SIZE,
         "counts": counts,
         "remaining": counts["pending_articles"],
-        "items": sorted(items, key=lambda x: (-x["risk"]["score"], x["path"].lower())),
+        "items": ordered_items,
     }
     dump_json(MANIFEST, man)
     diff = {"generated_at": now(), "total_files": len(files), "new": new_paths,

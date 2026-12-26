@@ -68,6 +68,12 @@ def build_triage_vault():
     root = fresh('triage')
     write_clip(root, 'Inbox/a.md', 'A', 'https://mp.weixin.qq.com/s/aaa', 'A body ' * 50)
     write_clip(root, 'Inbox/b.md', 'B', 'https://mp.weixin.qq.com/s/bbb', 'B body ' * 50)
+    # high-risk item sorted before a/b by risk but after them by path: catches
+    # idempotence comparisons that forget to sort fresh items before comparing.
+    write_clip(root, 'Inbox/z_risky.md',
+               '最全最狠揭秘：重磅崩盘，限时报名训练营，加微信扫码购买课程，内部独家私域会员',
+               'https://example.com/z',
+               '扫码加微信 报名课程 限时优惠 购买 下单 咨询 合作 私域 社群 会员 付费 订阅 直播 领资料 白皮书下载 ' * 3)
     write_clip(root, os.path.join('X', 'XSECRET.md'), 'X', 'https://mp.weixin.qq.com/s/xxx', 'X SECRET ' * 50)
     return root
 

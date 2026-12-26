@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.2 - 2026-12-26
+
+Patch fix for the 0.3.1 zero-diff triage idempotence (found during batches 188–189 verification on the live vault):
+
+- **Fix `dd_pipeline.py triage` idempotence ordering**: 0.3.1 compared `old["items"]` (stored sorted by `-risk, path`) with freshly built `items` (still in path order), so the equality was false on real vaults whenever risk order differed from path order — repeated zero-diff triage still rewrote `generated_at`. Now both sides compare `ordered_items` (sorted by `-risk, path`). Before: zero-diff real-vault triage changed `manifest.generated_at` and bytes each run; after: byte-identical manifest and stable `generated_at` (verified on live vault: repeated triage hash unchanged).
+- **Regression strengthened**: E3 fixture now includes `Inbox/z_risky.md` (high risk, path-last) so fresh items order differs from sorted order; golden `triage.first_total` 2→3. Without the fix E3 fails (idempotence checks), with the fix 17/17 checks; all evals **28/28 PASS**.
+- Docs: README.md / README.zh-CN.md version and release asset updated to `0.3.2` / `clipping-dd-0.3.2.zip`; `references/script-manifests.md` and `references/reproducibility.md` bumped; `_tools` copy synced; no spec/report schema changes.
+
 ## 0.3.1 - 2026-12-24
 
 Operational hardening from live batch 187 (5 new clippings) + bilingual docs + copyright/trademark risk controls:
