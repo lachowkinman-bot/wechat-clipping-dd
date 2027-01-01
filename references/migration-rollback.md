@@ -1,7 +1,13 @@
-# 迁移与回滚（0.2.x → 0.3.x）
+# 迁移与回滚（0.2.x → 0.4.x）
 
 ## 兼容性
 
+- **v0.4.0-beta（minor，sidecar）**：新增 `methodology_layer.py`（`methodology_spec_v1`、证据库、队列、
+  golden benchmark v2、组件评分卡）与 `verification_v2.py`（`auto_verified` / `human_approved` 账本）；
+  `skill_pipeline.py finalize` 写 verification v2 并在有图谱产物时刷新 graph/audit/handoff；
+  `batch_close.py` 在存在 v5 reuse specs 时刷新方法论层；`route_task.py` 支持 `--skill-depth`。
+  旧 v4 报告、v5 reuse_spec、旧 `skill_record.json` 保持只读；旧 `verified` 迁移为
+  `auto_verified_legacy`，不重写旧记录。无 `0.4.0` final，真人 reviewer 未签核前保持 beta。
 - **v0.3.0（minor）**：新增 `env_probe.py`、`route_task.py`、`review_packet.py`；`goal_verify.py` 分作者 DoD
   与新用户验收两种模式；`article_pack` 缓存键增加 `schema_version`；`common.dump_json` 原子写 + Windows
   锁重试；`batch_close` 增加 `pipeline.lock`。既有 v4 报告、`_data/<slug>.json`、成本账本、原剪藏保持只读兼容，
@@ -17,7 +23,7 @@
 ## 升级步骤
 
 1. 备份当前技能目录：复制到版本化备份目录（例：`wechat-clipping-dd.bak-0.2.1/`）。
-2. 解压/检出新版本源码包，先跑 `python -I evals/run_evals.py`（期望 28/28 PASS）。
+2. 解压/检出新版本源码包，先跑 `python -I evals/run_evals.py`（期望 34/34 PASS）。
 3. 在测试 vault 跑 `env_probe.py --json` → 合成夹具端到端 → `review_packet.py`。
 4. 同步 `_DD_Reports/_tools/` 中技能脚本副本；跑 `goal_verify.py --new-user`（新 vault）或作者模式。
 5. 若使用成本账本/图/复用层，执行 `reuse_build.py` / `graph_build.py` 增量重建（幂等）。

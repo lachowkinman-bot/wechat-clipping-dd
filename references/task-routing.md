@@ -9,7 +9,13 @@
 | **T0** 机械任务 | triage、dedup、status、next、checkpoint、reuse prescreen/build/index/eval、graph build/eval、spec_lint、handoff、baseline --check、workflow_audit、env_probe、route_task | 纯脚本、LLM=0；输出 JSON/MD 并留痕 | 0 calls / 0 B | 修复输入后重跑；不改 manifest |
 | **T1** 常规单篇 | 普通公众号/剪藏单篇 | v5 紧凑：article_pack → evidence_registry → dd_spec_v5 + reuse_spec_v5 → spec_lint → build_report → gate → note → reuse_build | 1 call / ≤8,192 B dd_spec | 拆成 T2；checkpoint |
 | **T2** 长文/高风险 | body_chars > 20,000、`--long-form`、`risk=high`、X 壳页候选、多外链争议文 | pack 切片 `--slice/--para`；逐条 probe 外链与交叉证据；blocked 明细；隔离复核抽样（确定性或新上下文）；gate 不放宽 | ≤2 calls / ≤16,384 B；dd_spec ≤8,192 B | 标 degraded B + blocked；人工复核 |
-| **T3** 批次/全量 | batch_close、full-queue、resume、批量 `prepare/probe/extract/seed` | 5 篇/批显式 plan；准备可并行，`gate→note→reuse_build→成本账本→batch_close→baseline→handoff` 串行加锁；增量复用/图谱；断点续跑 | 40 calls / 60,000 B per batch；mean ≤ v4 baseline 21,443 B | 停止并 checkpoint；输出阻断原因 |
+| **T3** 批次/全量 | batch_close、full-queue、resume、批量 `prepare/probe/extract/seed`、`--skill-depth deep` | 5 篇/批显式 plan；准备可并行，`gate→note→reuse_build→成本账本→batch_close→baseline→handoff` 串行加锁；增量复用/图谱/方法论层；断点续跑 | 40 calls / 60,000 B per batch；mean ≤ v4 baseline 21,443 B | 停止并 checkpoint；输出阻断原因 |
+
+### Skill 蒸馏深度档
+
+- `--task skill --skill-depth quick|standard|deep` → T1/T2/T3；`quick` 只做单源资产卡与轻量验证，
+  `standard` 走当前 longform-to-skill 三闸门 + A/B，`deep` 才启用多源证据/额外验证且必须显式 opt-in 并单独入账。
+- 任何深度档都不能跳过证据/grounding/三闸门；深度档只是预算与允许的额外证据工作，不是降低门禁的理由。
 
 ## 探测 → 分级 → 路由 → 预算 → 回退
 

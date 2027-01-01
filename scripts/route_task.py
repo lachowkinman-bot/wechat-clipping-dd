@@ -35,9 +35,17 @@ BUDGET = {
 }
 
 
-def route(task, tier=None, body_chars=0, risk="normal", long_form=False, platform="wechat"):
+SKILL_DEPTH_TIERS = {"quick": "T1", "standard": "T2", "deep": "T3"}
+
+
+def route(task, tier=None, body_chars=0, risk="normal", long_form=False, platform="wechat", skill_depth=None):
     task = (task or "").strip().lower()
-    if task in T0_TASKS:
+    if skill_depth:
+        if skill_depth not in SKILL_DEPTH_TIERS:
+            raise ValueError("invalid skill_depth: %s" % skill_depth)
+        auto = SKILL_DEPTH_TIERS[skill_depth]
+        why = "skill distillation depth %s maps to %s budget" % (skill_depth, auto)
+    elif task in T0_TASKS:
         auto = "T0"
         why = "mechanical/deterministic task: pure script, LLM=0"
     elif task in T3_TASKS:
@@ -51,6 +59,7 @@ def route(task, tier=None, body_chars=0, risk="normal", long_form=False, platfor
             auto = "T1"
             why = "regular single article: compact v5 flow"
     res = {"schema": SCHEMA, "task": task, "auto_tier": auto, "selected_tier": tier or auto,
+           "skill_depth": skill_depth,
            "mismatch": bool(tier and tier != auto),
            "mismatch_reason": ("selected %s differs from auto %s: %s" % (tier, auto, why)) if tier and tier != auto else None,
            "llm_required": auto != "T0", "recipe": RECIPES[auto], "budget": BUDGET[auto],
@@ -69,9 +78,10 @@ def main(argv=None):
     ap.add_argument("--risk", choices=["low", "normal", "high"], default="normal")
     ap.add_argument("--long-form", action="store_true")
     ap.add_argument("--platform", default="wechat")
+    ap.add_argument("--skill-depth", choices=["quick", "standard", "deep"], default=None)
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
-    r = route(args.task, args.tier, args.body_chars, args.risk, args.long_form, args.platform)
+    r = route(args.task, args.tier, args.body_chars, args.risk, args.long_form, args.platform, args.skill_depth)
     if args.json:
         print(json.dumps(r, ensure_ascii=False, indent=1))
     else:

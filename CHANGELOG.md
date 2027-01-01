@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.0-beta - 2027-01-01
+
+v0.4 methodology & skill-lifecycle layer (beta: automated gates pass; real human review remains `pending` per Q14):
+
+- **P-1 component selection**: `references/component-selection.md` + `_meta/component_scorecard.json` (fixed commits/licences from read-only GitHub API check on 2026-12-26); `methodology_layer.py component-check` enforces licence evidence, adoption mode and weighted scorecard. Cangjie-Skill, Teacher-to-Skills, Distilly, AREX-Skill, xskill and sybil skill-distill are adapted as designs; pydstl (no root LICENSE file) and SkillRL stay design/research-only.
+- **Methodology contract v1** (`methodology_layer.py build/check`): `C/π/T/R` non-empty contract, `archetype`, `L1/L2/L3` distillability per asset, `distill_depth` mapped to existing T0–T3 budgets; sidecar `_methodology/<slug>.json`, `_data/_methodology_index.json`, `_METHODOLOGY_INDEX.md`.
+- **Local evidence store** (`methodology_layer.py evidence/query`): SQLite evidence DB of rewritten asset metadata only (no source text, no external vector DB/embedding dependency, no X access), deterministic keyword retrieval and lightweight clusters.
+- **Candidate queue + golden benchmark** (`queue`, `benchmark-init`, `benchmark-eval`): `priority/backlog/concept_only/reject/verified` buckets; 60-case (30+30) benchmark with 20% holdout, provisional auto labels and `human_review_status=pending`; recall/false-priority/three-run-consistency metrics.
+- **Verification v2** (`verification_v2.py`, `skill_pipeline.py finalize`): legacy `skill_record.json` left byte-identical; new ledger `verification_v2.json` with `candidate → auto_verified → human_approved`; `auto_verified_legacy` migration; attribution Account/Author inherited from `reuse_spec.graph`; `human_approved` requires real `--reviewer-name` + `--reviewed-at`; finalize triggers graph/audit/handoff refresh when vault artifacts exist.
+- **Batch close integration**: `batch_close.py` refreshes methodology build/check, evidence store and skill queue when v5 specs exist.
+- **Skill depth routing**: `route_task.py --task skill --skill-depth quick|standard|deep` maps to T1/T2/T3.
+- **Tests**: E17 extended; E29–E34 added (component scorecard, verification v2, methodology contract, evidence store, queue+benchmark, skill depth routing); full suite **34/34 PASS**.
+- **Docs**: README/README.zh-CN/SKILL/references updated; release remains `0.4.0-beta` until a real reviewer completes the 12-case blind sample + skill sign-off required by the agreed Q7/Q14 gate.
+
 ## 0.3.2 - 2026-12-26
 
 Patch fix for the 0.3.1 zero-diff triage idempotence (found during batches 188–189 verification on the live vault):

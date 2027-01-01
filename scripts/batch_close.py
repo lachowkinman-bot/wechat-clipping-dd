@@ -81,6 +81,17 @@ def _close_locked(args, root):
             rcs[name] = run(name, [PY, sp] + extra, args.quiet)
         else:
             print("[SKIP] %s: %s not found" % (name, sp))
+    # v0.4 methodology sidecar refresh (best-effort; only when v5 reuse specs exist)
+    specdir = dd_dir(root) / "_reuse" / "_specs"
+    if specdir.is_dir() and any(specdir.glob("*.json")):
+        for name, sub in (
+                ("methodology build", ["build", "--root", str(root), "--json"]),
+                ("methodology check", ["check", "--root", str(root), "--json"]),
+                ("evidence store", ["evidence", "--root", str(root), "--json"]),
+                ("skill queue", ["queue", "--root", str(root), "--json"])):
+            sp = HERE / "methodology_layer.py"
+            if sp.exists():
+                rcs[name] = run(name, [PY, sp] + sub, args.quiet)
     rcs["handoff"] = run("handoff write", [PY, HERE / "handoff_gen.py", "--root", root, "--write"], args.quiet)
     rcs["audit"] = run("workflow audit", [PY, HERE / "workflow_audit.py", "--root", root], args.quiet)
     bad = {k: v for k, v in rcs.items() if v != 0}

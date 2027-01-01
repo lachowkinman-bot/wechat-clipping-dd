@@ -11,7 +11,7 @@ sys.path.insert(0, str(SCRIPTS))
 sys.path.insert(0, str(SKILL / 'tests'))
 from common import canon_url, clean_body                     # noqa: E402
 from fixtures import (build_baseline_vault, build_dd_spec_vault, build_dedup_vault, build_goal_vault,  # noqa: E402
-                      build_graph_vault, build_new_user_vault, build_pack_vault, build_plan_vault,
+                      build_graph_vault, build_methodology_vault, build_new_user_vault, build_pack_vault, build_plan_vault,
                       build_reuse_vault, build_skill_vault, build_triage_vault, fresh, sha, write_clip)
 from dd_eval import recompute_metrics                         # noqa: E402
 from schema_samples import (invalid_cases, valid_dd_spec, valid_graph_edge,  # noqa: E402
@@ -629,6 +629,10 @@ def e17():
                'status=verified' in card,
                (rec.get('human_confirmation') or {}).get('human_in_loop_required') is True,
                (rec.get('human_confirmation') or {}).get('human_post_hoc_status') == 'pending']
+    v2p = os.path.join(ev, 'verification_v2.json')
+    v2 = json.load(open(v2p, encoding='utf-8')) if os.path.exists(v2p) else {}
+    checks += [os.path.exists(v2p), v2.get('status') == 'auto_verified',
+               (v2.get('auto_gates') or {}).get('final_package_pass') is True]
     # negative: A/B redundancy warning must block verified finalize
     bench['redundancy_warning'] = True
     bench['blind']['relative_gain'] = 5.0
@@ -1075,6 +1079,181 @@ def e28():
     return all(checks), '%d/%d checks' % (sum(bool(c) for c in checks), len(checks))
 
 
+# ---------------- E29 component scorecard validation
+def e29():
+    root = fresh('component')
+    meta = os.path.join(root, '_DD_Reports', '_meta')
+    os.makedirs(meta, exist_ok=True)
+    p = os.path.join(meta, 'component_scorecard.json')
+    doc = {
+        'schema': 'dd_component_scorecard_v1',
+        'weights': {'output_quality': 30, 'reusability': 20, 'token_cost': 15,
+                    'evolution': 15, 'engineering': 10, 'integration': 10},
+        'components': [
+            {'id': 'cangjie-skill', 'repo': 'kangarooking/cangjie-skill', 'commit': 'abc123',
+             'license': 'MIT', 'license_file_verified': True, 'adoption': 'adapt',
+             'scores': {'output_quality': 90}, 'total': 85, 'rationale': 'capability bundle + CLI'},
+            {'id': 'pydstl', 'repo': 'AmitPoonia/pydstl', 'commit': 'def456',
+             'license': 'MIT', 'license_file_verified': False, 'adoption': 'design_only',
+             'scores': {'output_quality': 40}, 'total': 30, 'rationale': 'no top-level LICENSE file'},
+        ],
+    }
+    with open(p, 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(doc, f, ensure_ascii=False)
+    r = run([PY, SCRIPTS / 'methodology_layer.py', 'component-check', '--root', root, '--json'])
+    j = first_json(r.stdout) if r.stdout.strip().startswith('{') else {}
+    checks = [r.returncode == 0, j.get('all_pass') is True, j.get('components') == 2]
+    doc['components'][0].pop('license_file_verified')
+    with open(p, 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(doc, f, ensure_ascii=False)
+    r2 = run([PY, SCRIPTS / 'methodology_layer.py', 'component-check', '--root', root, '--json'])
+    checks.append(r2.returncode == 1)
+    return all(checks), '%d/%d checks' % (sum(checks), len(checks))
+
+
+# ---------------- E30 verification_v2 migration and attribution
+def e30():
+    root = build_skill_vault()
+    dd = os.path.join(root, '_DD_Reports')
+    pkg = os.path.join(dd, '_skills', 'demo-skill')
+    ev = os.path.join(dd, '_skills', '_evidence', 'demo-skill')
+    os.makedirs(pkg, exist_ok=True)
+    os.makedirs(ev, exist_ok=True)
+    rec = {'schema': 'dd_skill_record_v1', 'name': 'demo-skill', 'status': 'verified',
+           'gates': {'pipeline_verify': True,
+                     'final_package': {'lint': {'pass': True}, 'ground_check': {'pass': True},
+                                       'license_scan': {'pass': True}}},
+           'ab': {'relative_gain': 22.5, 'redundancy_warning': False}}
+    rp = os.path.join(pkg, 'skill_record.json')
+    with open(rp, 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(rec, f, ensure_ascii=False)
+    old_bytes = open(rp, 'rb').read()
+    spec = valid_reuse_spec()
+    spec['slug'] = 's1'
+    spec['skill_candidates'][0]['suggested_name'] = 'demo-skill'
+    spec['graph']['entities'] = [{'type': 'Account', 'name': 'Amy的出海用工观察'},
+                                 {'type': 'Author', 'name': 'Amy Hwang'}]
+    with open(os.path.join(dd, '_reuse', '_specs', 's1.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(spec, f, ensure_ascii=False)
+    r = run([PY, SCRIPTS / 'verification_v2.py', 'migrate', '--root', root, '--json'])
+    v2p = os.path.join(ev, 'verification_v2.json')
+    v2 = json.load(open(v2p, encoding='utf-8')) if os.path.exists(v2p) else {}
+    checks = [r.returncode == 0, open(rp, 'rb').read() == old_bytes,
+              v2.get('status') == 'auto_verified_legacy',
+              (v2.get('attribution') or {}).get('account') == 'Amy的出海用工观察',
+              (v2.get('attribution') or {}).get('author') == 'Amy Hwang']
+    r2 = run([PY, SCRIPTS / 'verification_v2.py', 'migrate', '--root', root, '--json'])
+    j2 = first_json(r2.stdout) if r2.stdout.strip().startswith('{') else {}
+    checks += [r2.returncode == 0, j2.get('migrated') == 0, j2.get('skipped') == 1]
+    r3 = run([PY, SCRIPTS / 'verification_v2.py', 'report', '--root', root, '--json'])
+    j3 = first_json(r3.stdout) if r3.stdout.strip().startswith('{') else {}
+    checks += [r3.returncode == 0, (j3.get('counts') or {}).get('auto_verified_legacy') == 1]
+    return all(checks), '%d/%d checks' % (sum(checks), len(checks))
+
+
+# ---------------- E31 methodology contract build/check
+def e31():
+    root = build_methodology_vault()
+    r = run([PY, SCRIPTS / 'methodology_layer.py', 'build', '--root', root, '--json'])
+    j = first_json(r.stdout) if r.stdout.strip().startswith('{') else {}
+    mp = os.path.join(root, '_DD_Reports', '_methodology', 'hr-handbook.json')
+    m = json.load(open(mp, encoding='utf-8')) if os.path.exists(mp) else {}
+    contract = m.get('contract') or {}
+    checks = [r.returncode == 0, j.get('total') == 6, m.get('schema') == 'methodology_spec_v1',
+              m.get('archetype') == 'playbook', m.get('distillability') in ('L1', 'L2', 'L3'),
+              all(isinstance(contract.get(k), list) and contract.get(k) for k in ('C', 'pi', 'T', 'R')),
+              bool(m.get('assets')) and all(a.get('distillability') in ('L1', 'L2', 'L3') for a in m['assets']),
+              (m.get('skill_candidate') or {}).get('name') == 'hr-playbook']
+    mp2 = os.path.join(root, '_DD_Reports', '_methodology', 'agent-harness-tutorial.json')
+    m2 = json.load(open(mp2, encoding='utf-8')) if os.path.exists(mp2) else {}
+    checks.append(m2.get('archetype') == 'technical_tutorial')
+    idx = os.path.join(root, '_DD_Reports', '_data', '_methodology_index.json')
+    checks.append(os.path.exists(idx) and json.load(open(idx, encoding='utf-8')).get('counts', {}).get('total') == 6)
+    rcheck = run([PY, SCRIPTS / 'methodology_layer.py', 'check', '--root', root, '--json'])
+    checks.append(rcheck.returncode == 0)
+    m['contract']['T'] = []
+    with open(mp, 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(m, f, ensure_ascii=False)
+    rbad = run([PY, SCRIPTS / 'methodology_layer.py', 'check', '--root', root, '--json'])
+    checks.append(rbad.returncode == 1)
+    return all(checks), '%d/%d checks' % (sum(checks), len(checks))
+
+
+# ---------------- E32 evidence store retrieval
+def e32():
+    root = build_methodology_vault()
+    run([PY, SCRIPTS / 'methodology_layer.py', 'build', '--root', root, '--json'])
+    r = run([PY, SCRIPTS / 'methodology_layer.py', 'evidence', '--root', root, '--json'])
+    j = first_json(r.stdout) if r.stdout.strip().startswith('{') else {}
+    db = os.path.join(root, '_DD_Reports', '_methodology', 'evidence.db')
+    checks = [r.returncode == 0, os.path.exists(db), j.get('rows', 0) >= 6]
+    rq = run([PY, SCRIPTS / 'methodology_layer.py', 'query', '--root', root, '--q', '工时', '--json'])
+    q = first_json(rq.stdout) if rq.stdout.strip().startswith('{') else {}
+    hits = q.get('hits') or []
+    checks += [rq.returncode == 0, bool(hits) and hits[0].get('slug') == 'hr-handbook']
+    rq2 = run([PY, SCRIPTS / 'methodology_layer.py', 'query', '--root', root, '--q', 'SSE', '--json'])
+    q2 = first_json(rq2.stdout) if rq2.stdout.strip().startswith('{') else {}
+    checks.append(bool(q2.get('hits')) and q2['hits'][0].get('slug') == 'agent-harness-tutorial')
+    raw = open(db, 'rb').read()
+    checks.append(b'XSECRET' not in raw)
+    rc_after = run([PY, SCRIPTS / 'methodology_layer.py', 'check', '--root', root, '--json'])
+    checks.append(rc_after.returncode == 0)  # clusters.json sidecar must not be treated as a spec
+    return all(checks), '%d/%d checks' % (sum(checks), len(checks))
+
+
+# ---------------- E33 skill queue + golden benchmark
+def e33():
+    root = build_methodology_vault()
+    run([PY, SCRIPTS / 'methodology_layer.py', 'build', '--root', root, '--json'])
+    r = run([PY, SCRIPTS / 'methodology_layer.py', 'queue', '--root', root, '--json'])
+    j = first_json(r.stdout) if r.stdout.strip().startswith('{') else {}
+    qp = os.path.join(root, '_DD_Reports', '_skills', '_queue.json')
+    q = json.load(open(qp, encoding='utf-8')) if os.path.exists(qp) else {}
+    names = {x.get('name') for x in q.get('priority', [])}
+    checks = [r.returncode == 0, q.get('schema') == 'dd_skill_queue_v1',
+              {'hr-playbook', 'harness-tutorial', 'team-ops-sop'} <= names,
+              len(q.get('concept_only', [])) == 3, len(q.get('priority', [])) == 3]
+    rb = run([PY, SCRIPTS / 'methodology_layer.py', 'benchmark-init', '--root', root, '--size', '6', '--json'])
+    bp = os.path.join(root, '_DD_Reports', '_meta', 'golden_benchmark_v2.json')
+    b = json.load(open(bp, encoding='utf-8')) if os.path.exists(bp) else {}
+    cases = b.get('cases') or []
+    checks += [rb.returncode == 0, len(cases) == 6,
+               sum(1 for x in cases if x.get('label') == 'positive') == 3,
+               sum(1 for x in cases if x.get('label') == 'negative') == 3,
+               sum(1 for x in cases if x.get('split') == 'holdout') >= 1,
+               b.get('human_review_status') == 'pending']
+    re_ = run([PY, SCRIPTS / 'methodology_layer.py', 'benchmark-eval', '--root', root, '--json'])
+    ev = first_json(re_.stdout) if re_.stdout.strip().startswith('{') else {}
+    met = ev.get('metrics') or {}
+    checks += [re_.returncode == 0, ev.get('pass') is True,
+               met.get('positive_recall') == 1.0, met.get('false_priority') == 0.0,
+               met.get('three_run_consistency') == 1.0]
+    # verified skills are already accepted positives and must count as recalled in benchmark-eval
+    root2 = build_methodology_vault()
+    sp = os.path.join(root2, '_DD_Reports', '_reuse', '_specs', 'team-ops-playbook.json')
+    s2 = json.load(open(sp, encoding='utf-8'))
+    s2['skill_candidates'][0]['status'] = 'verified'
+    with open(sp, 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(s2, f, ensure_ascii=False)
+    run([PY, SCRIPTS / 'methodology_layer.py', 'build', '--root', root2, '--json'])
+    run([PY, SCRIPTS / 'methodology_layer.py', 'benchmark-init', '--root', root2, '--size', '6', '--json'])
+    rv = run([PY, SCRIPTS / 'methodology_layer.py', 'benchmark-eval', '--root', root2, '--json'])
+    ev2 = first_json(rv.stdout) if rv.stdout.strip().startswith('{') else {}
+    checks += [rv.returncode == 0, (ev2.get('metrics') or {}).get('positive_recall') == 1.0]
+    return all(checks), '%d/%d checks' % (sum(checks), len(checks))
+
+
+# ---------------- E34 skill depth routing
+def e34():
+    checks = []
+    for depth, tier in (('quick', 'T1'), ('standard', 'T2'), ('deep', 'T3')):
+        r = run([PY, SCRIPTS / 'route_task.py', '--task', 'skill', '--skill-depth', depth, '--json'])
+        j = first_json(r.stdout) if r.stdout.strip().startswith('{') else {}
+        checks += [r.returncode == 0, j.get('skill_depth') == depth, j.get('auto_tier') == tier,
+                   j.get('selected_tier') == tier]
+    return all(checks), '%d/%d checks' % (sum(checks), len(checks))
+
+
 case('E22', 'env_probe writes env-report.json', e22)
 case('E23', 'new-user goal_verify acceptance mode', e23)
 case('E24', 'deterministic task routing T0-T3', e24)
@@ -1082,6 +1261,12 @@ case('E25', 'review packet deterministic self-review', e25)
 case('E26', 'docs and script-manifest consistency', e26)
 case('E27', 'article_pack cache includes schema_version', e27)
 case('E28', 'pipeline lock and atomic JSON write', e28)
+case('E29', 'component scorecard validation', e29)
+case('E30', 'verification v2 migration and attribution', e30)
+case('E31', 'methodology contract build/check', e31)
+case('E32', 'evidence store retrieval', e32)
+case('E33', 'skill queue and golden benchmark', e33)
+case('E34', 'skill depth routing', e34)
 
 passed = sum(1 for x in RESULTS if x['ok'])
 print('\nRESULT: %d/%d PASS' % (passed, len(RESULTS)))

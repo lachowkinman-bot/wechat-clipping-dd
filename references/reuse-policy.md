@@ -35,6 +35,7 @@
 - 路由：`longform-to-skill` 路由 A（操作方法论）/ B（技术规范）/ C（思维洞察）/ D（单篇文章）/ E（人文思想）/ F（创作技法）；`confidence` high/medium/low；低置信或 `scopeWarning` 需人工仲裁（H2）。
 - `suggested_name`：`^[a-z0-9][a-z0-9-]{1,63}$`；`stages` 1–12 个阶段名；`status` 仅 `candidate/verified/rejected`。
 - `verified` 必须同时具备：三闸门（lint / ground-check / license-scan）exit 0、A/B 有实测记录且不触发冗余预警、署名/NOTICE、grounding/source 在技能包外、`artifact_path` 指向 `_skills/<name>/`。不得硬造 `verified`。
+- v0.4 起验证状态拆为 `auto_verified` / `human_approved`（侧车 `verification_v2.json`）：自动门禁只产生 `auto_verified`；`human_approved` 必须真实 reviewer name + timestamp；旧 `skill_record.json` 不重写，迁移为 `auto_verified_legacy`。
 - 不把纯资讯硬做成 skill。
 
 ## 5. 看板与验收

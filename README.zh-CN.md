@@ -6,7 +6,7 @@
 
 > 对外名称：**clipping-dd**；仓库与 Skill id `wechat-clipping-dd` 为历史兼容保留（工作流本身不绑定来源平台，可处理任意本地 Markdown 剪藏）。与腾讯、微信等平台无关联、未获背书；详见 [COPYRIGHT.md](COPYRIGHT.md)。
 
-- **当前版本**：`0.3.2`（2026-12-26）—— 28/28 Evals；0.3.2 修复真实库零增量 triage 幂等排序问题（batches 188–189 实测发现）；0.3.1 沉淀 `blocked_ref` item 原文、8,192 B 压缩顺序、版权/商标风控边界。
+- **当前版本**：`0.4.0-beta`（2027-01-01）—— 34/34 Evals；v0.4 新增方法论契约（`C/π/T/R`）、本地证据层、候选队列 + golden benchmark、verification v2（`auto_verified` / `human_approved`）、组件选型评分卡与 skill 深度路由。因真实人审签核仍为 `pending`，按 Q14 保持 beta。
 - **许可证**：Apache License 2.0（见 `LICENSE`、`NOTICE`）。
 - **Skill 入口**：`SKILL.md`（Claude Code / Codex / OpenCode / Agent Skills 兼容；`name: wechat-clipping-dd`）。
 
@@ -27,7 +27,13 @@
 - **Skill 蒸馏**：`skill_pipeline.py` 固定调用 `longform-to-skill` v1.4.7：`prepare` → `verify`（lint / ground-check / license-scan 三闸门）→ A/B 双盲 → `finalize`（grounding/source 留包外；三闸门全过且无冗余预警才标 `verified`）。
 - **知识图谱 / 本体 v0.1**：`graph_build.py` 产出 `_graph/ontology.md`、`nodes.jsonl`、`edges.jsonl`、`graph.jsonld`、`stats.json`、`stats.md`；`graph_eval.py` 10 项硬检查。
 - **11 项闭环审计**：`workflow_audit.py` 在原有 7 项之外增加复用层完整性、Skill 产物证据、图谱完整性、Token/成本回归；`batch_close.py` 自动刷新复用与图谱增量。
-- **运行时与治理**：`env_probe.py`、`route_task.py`（T0–T3）、`review_packet.py`、`goal_verify.py`（作者 DoD / 新用户验收）。
+- **运行时与治理**：`env_probe.py`、`route_task.py`（T0–T3 + skill-depth 映射）、`review_packet.py`、`goal_verify.py`（作者 DoD / 新用户验收）。
+
+### v0.4 方法论与 Skill 生命周期层（beta）
+
+- `methodology_layer.py`：为每篇复用 spec 生成 `_methodology/<slug>.json`（`C/π/T/R`、archetype、L1/L2/L3、quick/standard/deep 深度）；本地 SQLite evidence 检索与主题簇；`priority/backlog/concept_only/reject/verified` 队列；60 例 golden benchmark（30 正/30 负、20% holdout、标签 `provisional_auto`）；组件评分卡校验。
+- `verification_v2.py` + `skill_pipeline.py`：旧 `skill_record.json` 不重写，新增 `verification_v2.json`（`auto_verified_legacy` → `auto_verified` → `human_approved`）；真实人审需 `--reviewer-name` + `--reviewed-at`，否则禁止 `human_approved`；finalize 自动刷新 graph/audit/handoff（若有图谱产物）。
+- 参考：`references/component-selection.md`、`references/methodology-layer.md`。
 
 ## 安全、版权与合规边界（请先读）
 
@@ -45,7 +51,7 @@ export DD_ROOT=/path/to/Clippings        # Windows PowerShell: $env:DD_ROOT='<va
 # 或所有命令加 --root
 
 python scripts/env_probe.py --root "$DD_ROOT" --json     # 运行时环境探测 -> _work/env-report.json
-python -I evals/run_evals.py                             # 28/28 回归测试
+python -I evals/run_evals.py                             # 34/34 回归测试
 
 python scripts/dd_pipeline.py triage --diff
 python scripts/dd_pipeline.py next --n 5
@@ -68,11 +74,11 @@ README.md                  英文主页（GitHub 默认展示）
 README.zh-CN.md            中文说明（本文件）
 COPYRIGHT.md               版权、商标、非关联与投诉/DMCA 处理政策
 LICENSE / NOTICE           Apache-2.0 全文 + 署名与第三方声明
-VERSION / CHANGELOG.md     版本 0.3.1 与变更记录
+VERSION / CHANGELOG.md     版本 0.4.0-beta 与变更记录
 scripts/                   可部署脚本（见下表）
 schemas/                   dd_spec / reuse_spec / graph 的 JSON Schema
 references/                政策、运维手册、可复现安装、任务路由、script manifest、版权安全等
-evals/                     28 项回归评测（E1–E28）与 golden cases
+evals/                     34 项回归评测（E1–E34）与 golden cases
 tests/                     合成夹具与样例
 ```
 
@@ -89,7 +95,9 @@ tests/                     合成夹具与样例
 | `reuse_build.py` | 渲染 `_reuse/<slug>.md` 六块卡 + `_data/<slug>.reuse.json` |
 | `reuse_index.py` | 可复算复用索引 `_REUSE_INDEX.md` / `_data/_reuse_index.json` |
 | `reuse_eval.py` | 复用层 8 项硬检查 |
-| `skill_pipeline.py` | 固定版本调用 `longform-to-skill`：prepare / verify / finalize / status |
+| `skill_pipeline.py` | 固定版本调用 `longform-to-skill`：prepare / verify / finalize / status（写 verification v2；human_approved 必须真人） |
+| `methodology_layer.py` | v0.4 方法论契约 `C/π/T/R` + L1/L2/L3、证据 DB/查询、候选队列、golden benchmark、组件评分卡校验 |
+| `verification_v2.py` | v0.4 Skill 验证账本：旧记录迁移为 `auto_verified_legacy`、报告计数、不重写旧 `skill_record.json` |
 | `graph_build.py` | 构建 `_graph/`（本体、节点/边 JSONL、JSON-LD、统计、互补候选） |
 | `graph_eval.py` | 图谱 10 项硬检查 |
 | `workflow_audit.py` | 11 项长期运营闭环审计（写 `_WORKFLOW_AUDIT.md`，保持 manual pending） |
@@ -102,20 +110,20 @@ tests/                     合成夹具与样例
 | `plan_lint.py` | 规划 / 配置 / 阶段 / 产物一致性校验 |
 | `goal_verify.py` | 作者 DoD / 新用户验收总检（自动区分模式，动态读 VERSION） |
 | `env_probe.py` | 运行时环境探测并写 `_work/env-report.json` |
-| `route_task.py` | 确定性 T0–T3 任务分级路由与预算 |
+| `route_task.py` | 确定性 T0–T3 任务分级路由与预算；`--skill-depth quick|standard|deep` 映射 T1/T2/T3 |
 | `review_packet.py` | 生成 review packet（证据/命令/环境/确定性自审/风险样本/交叉评审） |
 | `schema_check.py` / `common.py` | JSON Schema 校验器 / 公共工具（原子写、锁重试） |
 
 ## 评测与验收
 
-- `python -I evals/run_evals.py`：**28/28 PASS**（E1–E28；E3 含零增量 triage 字节幂等，E12 含 blocked_ref item 文本一致性）。
+- `python -I evals/run_evals.py`：**34/34 PASS**（E1–E34；E3 含零增量 triage 字节幂等，E12 含 blocked_ref item 文本一致性，E29–E34 覆盖组件选型、verification v2、方法论契约、证据层、队列+benchmark、skill-depth 路由）。
 - `python scripts/workflow_audit.py --root "$DD_ROOT"`：**11/11 PASS**；`manual_review_status` 保持真实 `pending`。
 - `python scripts/goal_verify.py --root "$DD_ROOT" --skill-dir <skill dir> --new-user --require-tag`：新用户验收不依赖作者 P0–P6/goal_state。
 - `plan_lint --require-tag --check-handoff`：14/14；`baseline_v4 --check`：BASELINE OK；`handoff_gen --check`：fresh。
 
 ## 可复现安装与发布
 
-- 从 tag `v0.3.2` / release 资产 `clipping-dd-0.3.2.zip` 获取源码；先跑 `python scripts/env_probe.py --json` 与 `python -I evals/run_evals.py`（28/28），再指向自己的 `DD_ROOT`。
+- 从 tag `v0.4.0-beta` / release 资产 `clipping-dd-0.4.0-beta.zip` 获取源码；先跑 `python scripts/env_probe.py --json` 与 `python -I evals/run_evals.py`（34/34），再指向自己的 `DD_ROOT`；`0.4.0` final 需真人 reviewer 签核，未完成前保持 beta。
 - 完整步骤、确定性边界与最低检查单见 `references/reproducibility.md`；长队列批次运维见 `references/batch-operations.md`；任务路由见 `references/task-routing.md`；版权风控见 `references/copyright-safety.md`。
 
 ## 许可证与署名（Apache-2.0，重要）
@@ -127,4 +135,4 @@ Copyright 2026 **lachowkinman-bot (WenMoo)**。本仓库以 **Apache License 2.0
 
 P4 Skill 蒸馏固定调用 **longform-to-skill v1.4.7**（Apache-2.0，作者 lachowkinman-bot / WenMoo，https://github.com/lachowkinman-bot/longform-to-skill）；其衍生作品同样必须保留其 NOTICE 与署名。
 
-参考文档：`references/reuse-policy.md`、`references/eval-policy.md`、`references/dedup-policy.md`、`references/workflow-cadence.md`、`references/dd-spec-prompt.md`、`references/batch-operations.md`、`references/reproducibility.md`、`references/task-routing.md`、`references/script-manifests.md`、`references/review-revision-policy.md`、`references/migration-rollback.md`、`references/copyright-safety.md`。
+参考文档：`references/reuse-policy.md`、`references/eval-policy.md`、`references/dedup-policy.md`、`references/workflow-cadence.md`、`references/dd-spec-prompt.md`、`references/batch-operations.md`、`references/reproducibility.md`、`references/task-routing.md`、`references/script-manifests.md`、`references/review-revision-policy.md`、`references/migration-rollback.md`、`references/copyright-safety.md`、`references/component-selection.md`、`references/methodology-layer.md`。

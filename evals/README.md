@@ -9,7 +9,7 @@ python -I evals/run_evals.py          # human readable
 python -I evals/run_evals.py --json   # machine readable
 ```
 
-当前 **28/28 PASS**（E1–E28）。用例集即回归集：任何规则/脚本变更必须先新增或更新用例，再全 PASS 合入。
+当前 **34/34 PASS**（E1–E34）。用例集即回归集：任何规则/脚本变更必须先新增或更新用例，再全 PASS 合入。
 
 | ID | 能力 | 断言 |
 |---|---|---|
@@ -41,5 +41,11 @@ python -I evals/run_evals.py --json   # machine readable
 | E26 | 文档一致性 | VERSION/CHANGELOG/README/eval 表/计数、脚本 manifest 全覆盖、无硬编码绝对路径、无过时 20/20 |
 | E27 | 缓存 schema_version | pack 含 `schema_version`；旧缓存缺字段自动重建；再次命中缓存 |
 | E28 | 收尾锁 + 原子写 | pipeline.lock 阻断并发关闭；`common.dump_json` 原子无残留 tmp |
+| E29 | 组件评分卡 | schema/权重和=100/许可证文件核验字段/adoption 枚举；缺字段或未核验 LICENSE 的 adapt 失败 |
+| E30 | verification v2 | 旧 `skill_record.json` 字节不变；迁移为 `auto_verified_legacy`；graph 归属作者继承；重复迁移幂等 |
+| E31 | 方法论契约 | `C/π/T/R` 完整、archetype、L1/L2/L3、资产证据引用、索引计数；空契约被 check 拒绝 |
+| E32 | 证据层 | SQLite 证据库构建、中文/英文关键词检索命中正确 slug、不包含 X 目录秘密 |
+| E33 | 队列 + golden benchmark | priority/concept_only 分桶；30+30 规模参数、20% holdout、human pending；benchmark-eval 通过 |
+| E34 | skill 深度路由 | `--skill-depth quick/standard/deep` 映射 T1/T2/T3，并返回 `skill_depth` |
 
 基线：`cases-golden.json`。失败即阻断合入；修复后把 before/after 写入 CHANGELOG。

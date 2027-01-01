@@ -9,9 +9,9 @@
 # 源码包（tag / release asset）
 git clone https://github.com/lachowkinman-bot/wechat-clipping-dd.git
 cd wechat-clipping-dd
-git checkout v0.3.2        # 或下载对应 release 的源码 zip
+git checkout v0.4.0-beta   # 或下载对应 release 的源码 zip
 python scripts/env_probe.py --json
-python -I evals/run_evals.py   # 期望 RESULT: 28/28 PASS
+python -I evals/run_evals.py   # 期望 RESULT: 34/34 PASS
 ```
 
 - Python 3.8+，标准库必需；网络探测与原文解析需要 `requests`、`PyYAML`。
@@ -59,7 +59,11 @@ python scripts/dd_eval.py --root "$DD_ROOT" --json
 python scripts/workflow_audit.py --root "$DD_ROOT" --json     # 11/11 PASS
 python scripts/reuse_eval.py --root "$DD_ROOT" --json         # 8/8
 python scripts/graph_eval.py --root "$DD_ROOT" --json         # 10/10
-python -I evals/run_evals.py                                   # 28/28
+python scripts/methodology_layer.py check --root "$DD_ROOT" --json
+python scripts/methodology_layer.py queue --root "$DD_ROOT" --json
+python scripts/methodology_layer.py benchmark-eval --root "$DD_ROOT" --json
+python scripts/verification_v2.py report --root "$DD_ROOT" --json
+python -I evals/run_evals.py                                   # 34/34
 python scripts/review_packet.py --root "$DD_ROOT" --json       # 确定性自审 packet
 python scripts/plan_lint.py --root "$DD_ROOT" --require-tag --check-handoff
 python scripts/baseline_v4.py --root "$DD_ROOT" --check --json
@@ -88,11 +92,12 @@ python scripts/goal_verify.py --root "$DD_ROOT" --json               # 作者 va
 - [ ] 每篇 dd_spec ≤ 8,192 B，批次总计 ≤ 60,000 B。
 - [ ] 每批成本行齐全且不超预算。
 - [ ] `workflow_audit` 11/11、`reuse_eval` 8/8、`graph_eval` 10/10。
+- [ ] `methodology_layer.py check` 全过；`verification_v2.py report` 无伪造的 `human_approved`；`benchmark-eval` 通过且 `human_review_status=pending` 如实保留。
 - [ ] `baseline_v4 --check` OK、`handoff_gen --check` fresh。
 - [ ] `goal_verify` 全过，`manual_review_status` 未被伪造。
 
 ## 7. 发布包内容
 
-GitHub release（tag `v0.3.2`）包含：GitHub 自动生成的源码 zip/tar.gz，以及附加的
-`clipping-dd-0.3.2.zip`（校验和 `clipping-dd-0.3.2.zip.sha256`）。安装后先跑 env_probe 与 evals，
+GitHub release（tag `v0.4.0-beta`，待真人 reviewer 签核后才发 `0.4.0` final）包含：GitHub 自动生成的源码 zip/tar.gz，以及附加的
+`clipping-dd-0.4.0-beta.zip`（校验和 `clipping-dd-0.4.0-beta.zip.sha256`）。安装后先跑 env_probe 与 evals，
 再按本文件连接自己的剪藏库；发布资产只含代码/文档/合成夹具，不含任何真实剪藏或第三方正文。

@@ -11,8 +11,8 @@ Staging layout:
 Subcommands:
   prepare  --root <vault> --slug <slug> --name <name> [--route A] [--title ...] [--force]
   verify   --root <vault> --name <name> [--slug <slug>] [--with-eval-init]
-  finalize --root <vault> --name <name> --slug <slug> --status verified|rejected
-           [--reviewer-model ...] [--reviewed-at ...] [--notes ...] [--rejected-reason ...]
+  finalize --root <vault> --name <name> --slug <slug> --status verified|auto_verified|human_approved|rejected
+           [--reviewer-name ...] [--reviewer-model ...] [--reviewed-at ...] [--notes ...] [--rejected-reason ...] [--no-refresh]
   status   --root <vault> --name <name> [--json]
 """
 import argparse
@@ -27,6 +27,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import dd_dir, find_node, load_json, load_manifest  # noqa: E402
+from verification_v2 import build_verification, attribution_from_spec  # noqa: E402
 
 NODE = find_node() or "node"
 
@@ -311,6 +312,28 @@ def run_gates_on_package(root, name, package, ev):
     return out
 
 
+def refresh_after_finalize(root, name):
+    """Refresh graph/audit/handoff after a successful finalize when the vault has graph artifacts."""
+    dd = dd_dir(root)
+    graph_ready = (dd / "_graph" / "ontology.md").exists() and (dd / "_reuse" / "_specs").is_dir()
+    if not graph_ready:
+        return {"status": "skipped", "reason": "graph/reuse artifacts not present"}
+    steps = [
+        ("graph_build", [sys.executable, str(Path(__file__).with_name("graph_build.py")), "--root", root, "--json"]),
+        ("graph_eval", [sys.executable, str(Path(__file__).with_name("graph_eval.py")), "--root", root, "--json"]),
+        ("handoff", [sys.executable, str(Path(__file__).with_name("handoff_gen.py")), "--root", root, "--write"]),
+        ("workflow_audit", [sys.executable, str(Path(__file__).with_name("workflow_audit.py")), "--root", root]),
+    ]
+    out = {"status": "ok", "steps": {}}
+    for key, cmd in steps:
+        r = run_cmd(cmd, cwd=root)
+        out["steps"][key] = {"rc": r.returncode}
+        if r.returncode != 0:
+            out["status"] = "failed"
+            out["steps"][key]["tail"] = ((r.stdout or "") + (r.stderr or ""))[-300:]
+    return out
+
+
 # --------------------------------------------------------------------------- finalize
 def cmd_finalize(args):
     root = Path(args.root).resolve()
@@ -320,7 +343,10 @@ def cmd_finalize(args):
     src, pkg = p["src"], p["package"]
     state = load_json(ev / "pipeline_state.json") or {}
     v = load_json(ev / "verify.json") or {}
-    if args.status == "verified":
+    human_approved = args.status == "human_approved"
+    if human_approved and (not getattr(args, "reviewer_name", None) or not getattr(args, "reviewed_at", None)):
+        sys.exit("cannot mark human_approved: --reviewer-name and --reviewed-at are required (real human reviewer only)")
+    if args.status in ("verified", "auto_verified", "human_approved"):
         if not v.get("all_pass"):
             sys.exit("cannot mark verified: verify.json all_pass is not true")
         bench_p = ev / "evals" / "benchmark.json"
@@ -353,11 +379,12 @@ def cmd_finalize(args):
     write_text(pkg / "wrapper.py", WRAPPER_TEMPLATE.format(name=args.name))
     # gates on the clean package
     gate_res = run_gates_on_package(root, args.name, pkg, ev)
-    if args.status == "verified" and not all(g.get("pass") for g in gate_res.values()):
+    if args.status in ("verified", "auto_verified", "human_approved") and not all(g.get("pass") for g in gate_res.values()):
         sys.exit("final package gates failed: %s" % json.dumps({k: g.get("tail") for k, g in gate_res.items()},
                                                                ensure_ascii=False))
     # reuse spec candidate status
     spec_out = None
+    spec = None
     if args.slug:
         spec_p = dd / "_reuse" / "_specs" / (args.slug + ".json")
         spec = load_json(spec_p)
@@ -365,8 +392,8 @@ def cmd_finalize(args):
             changed = False
             for sc in spec.get("skill_candidates") or []:
                 if sc.get("suggested_name") == args.name:
-                    sc["status"] = args.status
-                    if args.status == "verified":
+                    sc["status"] = "rejected" if args.status == "rejected" else "verified"
+                    if args.status != "rejected":
                         sc["artifact_path"] = "_skills/%s" % args.name
                     changed = True
             if changed:
@@ -386,7 +413,7 @@ def cmd_finalize(args):
         "schema": "dd_skill_record_v1",
         "name": args.name,
         "title": state.get("source_title"),
-        "status": args.status,
+        "status": "rejected" if args.status == "rejected" else "verified",
         "created_at": now(),
         "source": {"slug": args.slug or state.get("slug"), "sha256": state.get("source_sha256"),
                    "title": state.get("source_title")},
@@ -416,14 +443,28 @@ def cmd_finalize(args):
     }
     write_json(pkg / "skill_record.json", record)
     write_json(ev / "skill_record.json", record)
+    v2_status = "rejected" if args.status == "rejected" else (
+        "human_approved" if args.status == "human_approved" else "auto_verified")
+    v2 = build_verification(
+        root, args.name, v2_status, record, spec=spec,
+        reviewer=getattr(args, "reviewer_name", None) if human_approved else None,
+        reviewed_at=args.reviewed_at if human_approved else None,
+        notes=args.notes or "")
+    write_json(ev / "verification_v2.json", v2)
+    if any((v2.get("attribution") or {}).values()):
+        write_json(ev / "attribution.json", v2["attribution"])
+    refresh = {"status": "skipped", "reason": "--no-refresh or rejected"}
+    if args.status != "rejected" and not getattr(args, "no_refresh", False):
+        refresh = refresh_after_finalize(root, args.name)
     fin = {"schema": "dd_skill_finalize_v1", "name": args.name, "slug": args.slug or state.get("slug"),
-           "status": args.status, "at": now(), "package": str(pkg), "files": len(files),
-           "final_gates": gate_res, "reuse_spec": spec_out,
+           "status": v2_status, "legacy_status": record["status"], "at": now(), "package": str(pkg),
+           "files": len(files), "final_gates": gate_res, "reuse_spec": spec_out,
            "ab_relative_gain": record["ab"]["relative_gain"],
-           "redundancy_warning": record["ab"]["redundancy_warning"]}
+           "redundancy_warning": record["ab"]["redundancy_warning"],
+           "verification_v2": str(ev / "verification_v2.json"), "refresh": refresh}
     write_json(ev / "finalize.json", fin)
     print(json.dumps(fin, ensure_ascii=False, indent=1))
-    return 0
+    return 0 if refresh.get("status") in ("ok", "skipped") else 1
 
 
 def cmd_status(args):
@@ -471,11 +512,13 @@ def main(argv=None):
     p3.add_argument("--root", required=True)
     p3.add_argument("--name", required=True)
     p3.add_argument("--slug", default=None)
-    p3.add_argument("--status", choices=["verified", "rejected"], default="verified")
+    p3.add_argument("--status", choices=["verified", "auto_verified", "human_approved", "rejected"], default="verified")
+    p3.add_argument("--reviewer-name", default=None)
     p3.add_argument("--reviewer-model", default=None)
     p3.add_argument("--reviewed-at", default=None)
     p3.add_argument("--notes", default=None)
     p3.add_argument("--rejected-reason", default=None)
+    p3.add_argument("--no-refresh", action="store_true")
     p3.set_defaults(func=cmd_finalize)
     p4 = sub.add_parser("status")
     p4.add_argument("--root", required=True)

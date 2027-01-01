@@ -695,3 +695,62 @@ def build_new_user_vault():
     with open(os.path.join(dd, '_tools', 'dummy.py'), 'w', encoding='utf-8', newline='\n') as f:
         f.write('# dummy\n')
     return root
+
+
+def build_methodology_vault():
+    """Fixture vault for v0.4 methodology contract / evidence / queue / benchmark evals."""
+    root = fresh('methodology')
+    dd = os.path.join(root, '_DD_Reports')
+    for d in ('_meta', '_data', os.path.join('_reuse', '_specs'), os.path.join('_skills', '_evidence'),
+              '_methodology', '_graph'):
+        os.makedirs(os.path.join(dd, d), exist_ok=True)
+    write_clip(root, os.path.join('X', 'XSECRET.md'), 'XSECRET', 'https://x.com/secret',
+               'XSECRET methodology body 工时 合规 ' * 20)
+    author_map = {
+        'hr-handbook': ('Amy的出海用工观察', 'Amy Hwang'),
+        'agent-harness-tutorial': ('腾讯技术工程', '腾讯程序员（xiangxxia）'),
+    }
+    specs = [
+        ('hr-handbook', '墨西哥工时合规手册', 'HR 合规 playbook，含核对、算账、签署步骤。',
+         [('framework', '工时规则对照', '覆盖正常工时、加班与工资不得降低的规则。'),
+          ('checklist', '五步落地清单', '核对、测算、沟通、签署、复核。')],
+         [{'route': 'A', 'confidence': 'medium', 'suggested_name': 'hr-playbook',
+           'stages': ['核对规则', '测算缺口', '沟通签署'], 'status': 'candidate', 'rationale': '操作步骤齐全'}]),
+        ('agent-harness-tutorial', '从零手搓 Agent Harness', '技术教程：流式 SSE、工具调用闭环与会话恢复。',
+         [('code_snippet', 'SSE 流式解析', '用事件边界缓冲分片，遇到结束标记停止。'),
+          ('framework', '工具调用闭环', '工具调用与工具结果按 id 配对回填。')],
+         [{'route': 'A', 'confidence': 'high', 'suggested_name': 'harness-tutorial',
+           'stages': ['最小对话', '工具闭环', '会话恢复'], 'status': 'candidate', 'rationale': '可运行教程'}]),
+        ('team-ops-playbook', '团队值班 SOP', '团队值班操作手册：交班、升级与复盘。',
+         [('checklist', '交班检查清单', '逐项确认未完成事项与告警。')],
+         [{'route': 'B', 'confidence': 'medium', 'suggested_name': 'team-ops-sop',
+           'stages': ['交班', '升级', '复盘'], 'status': 'candidate', 'rationale': '规范手册'}]),
+        ('ai-trend-brief', 'AI 行业趋势观察', '行业观点简讯，无具体操作流程。', [], None),
+        ('market-news', '融资快讯', '一条融资资讯，只有金额与估值。', [], None),
+        ('opinion-piece', '关于组织变革的随想', '作者个人观点与价值判断。', [], None),
+    ]
+    for slug, title, one, assets, cands in specs:
+        spec = {
+            'schema': 'reuse_spec_v5', 'slug': slug, 'source_sha': 'a' * 64,
+            'grade': 'medium' if cands else 'low', 'one_liner': one, 'assets': [], 'skill_candidates': [],
+            'graph': {'entities': [{'type': 'Article', 'name': title}], 'relations': []},
+        }
+        if slug in author_map:
+            acc, auth = author_map[slug]
+            spec['graph']['entities'] += [{'type': 'Account', 'name': acc}, {'type': 'Author', 'name': auth}]
+        for i, (kind, atitle, summary) in enumerate(assets, 1):
+            spec['assets'].append({
+                'asset_id': 'A%02d' % i, 'kind': kind, 'title': atitle, 'summary': summary,
+                'source_refs': ['L%d-L%d' % (i * 10, i * 10 + 10)],
+                'rights': {'rights_class': 'reference_rewrite_only', 'obligations': ['用自己的话重写']},
+                'reuse_mode': 'rewrite_reference', 'effort': 'medium',
+            })
+        if cands:
+            spec['skill_candidates'] = cands
+        else:
+            spec['skill_candidates'] = [{
+                'route': 'C', 'confidence': 'low', 'suggested_name': slug + '-concept',
+                'stages': ['观察'], 'status': 'candidate', 'rationale': '概念/观点，暂不做 Skill'}]
+        with open(os.path.join(dd, '_reuse', '_specs', slug + '.json'), 'w', encoding='utf-8', newline='\n') as f:
+            json.dump(spec, f, ensure_ascii=False, indent=1)
+    return root

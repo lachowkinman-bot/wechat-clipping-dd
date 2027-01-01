@@ -82,7 +82,7 @@ batch 187 实测：5 篇 dd_spec 7,177–8,191 B + reuse_spec 3,339–4,137 B �
 1. `triage --diff`：new/changed/removed 必须为 0，或全部已吸收处理（0.3.1 起零增量重跑字节幂等，不改 `generated_at`）。
 2. `dd_eval.py`：硬失败 0、无基线回归、`x_reference_failures=0`、`unbound_blocked=0`。
 3. `workflow_audit.py`：11/11 PASS。
-4. `reuse_eval.py`：8/8；`graph_eval.py`：10/10；`run_evals.py`：28/28。
+4. `reuse_eval.py`：8/8；`graph_eval.py`：10/10；`run_evals.py`：34/34。
 5. 若本批新增 done：`baseline_v4.py --write --rebase --reason "..."` 换代（归档上一代）→ `baseline_v4.py --check`：BASELINE OK。
 6. `handoff_gen.py --write` 后再 `--check`：fresh（任何重写 manifest 的步骤之后都要重跑）。
 7. `plan_lint.py --require-tag --check-handoff`：14/14。
