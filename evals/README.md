@@ -43,7 +43,7 @@ python -I evals/run_evals.py --json   # machine readable
 | E28 | 收尾锁 + 原子写 | pipeline.lock 阻断并发关闭；`common.dump_json` 原子无残留 tmp |
 | E29 | 组件评分卡 | schema/权重和=100/许可证文件核验字段/adoption 枚举；缺字段或未核验 LICENSE 的 adapt 失败 |
 | E30 | verification v2 | 旧 `skill_record.json` 字节不变；迁移为 `auto_verified_legacy`；graph 归属作者继承；重复迁移幂等 |
-| E31 | 方法论契约 | `C/π/T/R` 完整、archetype、L1/L2/L3、资产证据引用、索引计数；空契约被 check 拒绝 |
+| E31 | 方法论契约 | `C/π/T/R` 完整、archetype、L1/L2/L3、资产证据引用、索引计数；空契约被 check 拒绝；5 个合成 teaching 夹具验证 `diagnose/practice/rubric/release` |
 | E32 | 证据层 | SQLite 证据库构建、中文/英文关键词检索命中正确 slug、不包含 X 目录秘密 |
 | E33 | 队列 + golden benchmark | priority/concept_only 分桶；30+30 规模参数、20% holdout、human pending；benchmark-eval 通过 |
 | E34 | skill 深度路由 | `--skill-depth quick/standard/deep` 映射 T1/T2/T3，并返回 `skill_depth` |

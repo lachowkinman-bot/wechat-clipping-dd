@@ -697,6 +697,47 @@ def build_new_user_vault():
     return root
 
 
+def build_teaching_vault():
+    """Five synthetic, copyright-clean course/teaching fixtures for Q11 (mechanism tests only)."""
+    root = fresh('teaching')
+    dd = os.path.join(root, '_DD_Reports')
+    os.makedirs(os.path.join(dd, '_reuse', '_specs'), exist_ok=True)
+    topics = [
+        ('lesson-plan', '课程设计：目标拆解与练习编排', '把课程目标拆成可观察练习与反馈标准。'),
+        ('diagnostic', '诊断式教学：先摸底再安排练习', '根据诊断结果决定起点、例题与提示层级。'),
+        ('rubric', '课堂评分 Rubric：观察点与判断规则', '从老师示范、常见错误到评分规则。'),
+        ('misconception', '纠正常见误解的示范与纠错', '示范正确步骤，列出常见错误与纠偏话术。'),
+        ('fade', '逐步放手：从示范到独立完成', '先示范、再陪练、后独立，并定义何时算学会。'),
+    ]
+    for i, (slug, title, one) in enumerate(topics, 1):
+        spec = {
+            'schema': 'reuse_spec_v5', 'slug': slug, 'source_sha': 'b' * 64,
+            'grade': 'medium', 'one_liner': '教学课程 fixture：' + one,
+            'assets': [{
+                'asset_id': 'A01', 'kind': 'methodology',
+                'title': title, 'summary': one,
+                'source_refs': ['L%d-L%d' % (i * 5, i * 5 + 5)],
+                'rights': {'rights_class': 'reference_rewrite_only', 'obligations': ['用自己的话重写']},
+                'reuse_mode': 'rewrite_reference', 'effort': 'low',
+            }, {
+                'asset_id': 'A02', 'kind': 'checklist', 'title': '练习与评分检查清单',
+                'summary': '列出诊断、练习、评分与逐步放手的检查项。',
+                'source_refs': ['L%d-L%d' % (i * 5 + 6, i * 5 + 10)],
+                'rights': {'rights_class': 'reference_rewrite_only', 'obligations': ['用自己的话重写']},
+                'reuse_mode': 'rewrite_reference', 'effort': 'low',
+            }],
+            'skill_candidates': [{
+                'route': 'A', 'confidence': 'medium', 'suggested_name': 'teaching-' + slug,
+                'stages': ['摸底', '示范', '练习', '评分', '放手'], 'status': 'candidate',
+                'rationale': '教学机制 fixture（合成材料，非真实课程效果证明）',
+            }],
+            'graph': {'entities': [{'type': 'Article', 'name': title}], 'relations': []},
+        }
+        with open(os.path.join(dd, '_reuse', '_specs', slug + '.json'), 'w', encoding='utf-8', newline='\n') as f:
+            json.dump(spec, f, ensure_ascii=False, indent=1)
+    return root
+
+
 def build_methodology_vault():
     """Fixture vault for v0.4 methodology contract / evidence / queue / benchmark evals."""
     root = fresh('methodology')

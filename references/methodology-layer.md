@@ -15,6 +15,9 @@
 - 每个 asset 附 `distillability`：`L1` 显式规则可蒸馏；`L2` 判断权重/启发式；
   `L3` 证据不足或纯观点，仅保留线索；
 - `distill_depth`：`quick` / `standard` / `deep`，映射现有 `route_task.py` T0–T3 预算，不新增第二套预算系统；
+- `archetype=teaching` 额外生成 `teaching_contract`：`diagnose`（先摸底）、`practice`（练习）、
+  `rubric`（评分/纠偏）、`release`（间隔复测/换场景/说出边界才算学会）；5 个合成课程夹具在
+  `tests/fixtures.py::build_teaching_vault`，用于机制验证，不冒充真实课程效果；
 - `evidence_refs` 与 `rights_class` 保留，禁止空证据。
 
 `methodology_layer.py build` 生成契约与 `_METHODOLOGY_INDEX.md`；`check` 对契约完整性、L 级、

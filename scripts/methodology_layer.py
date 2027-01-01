@@ -136,7 +136,7 @@ def build_spec(spec):
         for r in a["evidence_refs"]:
             if r not in refs:
                 refs.append(r)
-    return {
+    out = {
         "schema": SCHEMA,
         "slug": slug,
         "title": title,
@@ -156,6 +156,16 @@ def build_spec(spec):
         "rights_class": (assets[0]["rights_class"] if assets else "未判定"),
         "draft": True,
     }
+    if archetype == "teaching":
+        out["teaching_contract"] = {
+            "diagnose": ["先问清学习目标、基础、每周可投入时间与一个真实应用场景，再做简短摸底"],
+            "practice": ["围绕当前知识点给出 2 道可核对练习；按老师标准逐题点评并纠偏"] +
+                        (["围绕资产练习：" + t for t in titles[:3]] if titles else []),
+            "rubric": ["按观察点/判断规则/示范一致性评分；记录常见错误与改进点",
+                       "原始老师材料与个人学习记录保持私有，不写回技能包"],
+            "release": ["隔一段时间复测、换场景仍能应用，并能说出方法边界后才算学会"],
+        }
+    return out
 
 
 def spec_files(root):
@@ -241,6 +251,11 @@ def validate_spec(m):
             issues.append("asset %s invalid distillability" % a.get("asset_id"))
         if not a.get("evidence_refs"):
             issues.append("asset %s missing evidence_refs" % a.get("asset_id"))
+    if m.get("archetype") == "teaching":
+        tc = m.get("teaching_contract") or {}
+        for k in ("diagnose", "practice", "rubric", "release"):
+            if not isinstance(tc.get(k), list) or not tc.get(k):
+                issues.append("teaching_contract.%s is empty" % k)
     if not m.get("evidence_refs") and m.get("assets"):
         issues.append("methodology evidence_refs empty")
     if not m.get("rights_class"):

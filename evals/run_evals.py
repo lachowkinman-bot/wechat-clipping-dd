@@ -12,7 +12,7 @@ sys.path.insert(0, str(SKILL / 'tests'))
 from common import canon_url, clean_body                     # noqa: E402
 from fixtures import (build_baseline_vault, build_dd_spec_vault, build_dedup_vault, build_goal_vault,  # noqa: E402
                       build_graph_vault, build_methodology_vault, build_new_user_vault, build_pack_vault, build_plan_vault,
-                      build_reuse_vault, build_skill_vault, build_triage_vault, fresh, sha, write_clip)
+                      build_reuse_vault, build_skill_vault, build_teaching_vault, build_triage_vault, fresh, sha, write_clip)
 from dd_eval import recompute_metrics                         # noqa: E402
 from schema_samples import (invalid_cases, valid_dd_spec, valid_graph_edge,  # noqa: E402
                             valid_graph_node, valid_reuse_spec)
@@ -1176,6 +1176,19 @@ def e31():
         json.dump(m, f, ensure_ascii=False)
     rbad = run([PY, SCRIPTS / 'methodology_layer.py', 'check', '--root', root, '--json'])
     checks.append(rbad.returncode == 1)
+    # Q11: five synthetic course/teaching fixtures validate teaching scenario mechanics (not real-course efficacy)
+    troot = build_teaching_vault()
+    rt = run([PY, SCRIPTS / 'methodology_layer.py', 'build', '--root', troot, '--json'])
+    tdir = os.path.join(troot, '_DD_Reports', '_methodology')
+    tdocs = [json.load(open(os.path.join(tdir, f), encoding='utf-8')) for f in sorted(os.listdir(tdir))
+             if f.endswith('.json') and f != 'clusters.json'] if os.path.isdir(tdir) else []
+    checks += [rt.returncode == 0, len(tdocs) == 5,
+               all(d.get('archetype') == 'teaching' for d in tdocs),
+               all(all(isinstance((d.get('teaching_contract') or {}).get(k), list) and
+                       (d.get('teaching_contract') or {}).get(k)
+                       for k in ('diagnose', 'practice', 'rubric', 'release')) for d in tdocs)]
+    rtc = run([PY, SCRIPTS / 'methodology_layer.py', 'check', '--root', troot, '--json'])
+    checks.append(rtc.returncode == 0)
     return all(checks), '%d/%d checks' % (sum(checks), len(checks))
 
 
